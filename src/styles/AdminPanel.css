@@ -1,0 +1,149 @@
+.admin-panel {
+  min-height: 100vh;
+  background: var(--bg-secondary);
+  padding: 6rem 2rem 2rem;
+}
+
+.admin-header {
+  text-align: center;
+  margin-bottom: 3rem;
+  animation: fadeInDown 0.5s ease;
+}
+
+.admin-icon {
+  color: var(--accent-color);
+  margin-bottom: 1rem;
+}
+
+.admin-header h1 {
+  color: var(--text-primary);
+  font-size: 2.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.admin-header p {
+  color: var(--text-secondary);
+  font-size: 1.2rem;
+}
+
+.admin-content {
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.admin-section {
+  background: var(--card-bg);
+  border-radius: 20px;
+  padding: 2rem;
+  box-shadow: 0 10px 30px var(--shadow-color);
+  border: 1px solid var(--border-color);
+}
+
+.admin-section h2 {
+  color: var(--text-primary);
+  font-size: 1.8rem;
+  margin-bottom: 2rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid var(--accent-color);
+}
+
+@keyframes fadeInDown {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media screen and (max-width: 768px) {
+  .admin-panel {
+    padding: 5rem 1rem 1rem;
+  }
+
+  .admin-header h1 {
+    font-size: 2rem;
+  }
+
+  .admin-section {
+    padding: 1.5rem;
+  }
+
+  .admin-section h2 {
+    font-size: 1.5rem;
+  }
+}
+/* Section retour accueil */
+.back-home-section {
+  max-width: 1400px;
+  margin: 2rem auto 0;
+  text-align: center;
+  border-top: 1px solid var(--border-color);
+  padding-top: 2rem;
+}
+
+.back-home-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 2px solid var(--border-color);
+  padding: 0.8rem 1.5rem;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  width: 100%;
+  max-width: 250px;
+  margin: 0 auto;
+  text-decoration: none;
+}
+
+.back-home-btn:hover {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  background: rgba(255, 215, 0, 0.05);
+  transform: translateY(-2px);
+}
+
+.back-home-btn svg {
+  transition: transform 0.3s ease;
+}
+
+.back-home-btn:hover svg {
+  transform: translateX(-3px);
+}
+
+/* Support du mode sombre/clair */
+[data-theme="light"] .back-home-btn {
+  color: #666;
+  border-color: #ddd;
+}
+
+[data-theme="light"] .back-home-btn:hover {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  background: rgba(255, 215, 0, 0.05);
+}
+
+[data-theme="dark"] .back-home-btn {
+  color: #aaa;
+  border-color: #444;
+}
+
+[data-theme="dark"] .back-home-btn:hover {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  background: rgba(255, 215, 0, 0.15);
+}
+
+@media screen and (max-width: 768px) {
+  .back-home-btn {
+    max-width: 100%;
+  }
+}

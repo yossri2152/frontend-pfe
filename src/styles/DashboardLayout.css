@@ -1,0 +1,19 @@
+.dashboard-layout {
+  min-height: 100vh;
+  background: var(--bg-secondary);
+}
+
+.dashboard-main {
+  min-height: 100vh;
+  transition: margin-left 0.3s ease;
+}
+
+.dashboard-main.sidebar-open {
+  margin-left: 280px;
+}
+
+@media screen and (max-width: 768px) {
+  .dashboard-main.sidebar-open {
+    margin-left: 0;
+  }
+}

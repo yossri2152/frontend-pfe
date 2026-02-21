@@ -1,0 +1,409 @@
+.navbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  padding: 1rem 2rem;
+  transition: all 0.3s ease;
+  background: transparent;
+}
+
+.navbar.scrolled {
+  background: var(--bg-primary);
+  padding: 0.8rem 2rem;
+  box-shadow: 0 2px 20px var(--shadow-color);
+  backdrop-filter: blur(10px);
+}
+
+.nav-container {
+  max-width: 1400px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* Logo - Version compacte */
+.nav-logo {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.logo-text {
+  color: var(--accent-color);
+  font-size: 1.3rem;
+  font-weight: bold;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  /* Ligne supprimée - commentée */
+  /* border-left: 3px solid var(--accent-color); */
+  /* padding-left: 0.8rem; */
+  white-space: nowrap;
+  transition: color 0.3s ease;
+}
+
+/* Desktop Menu - Meilleure visibilité */
+.nav-menu {
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.nav-link {
+  color: var(--text-primary);
+  text-decoration: none;
+  font-size: 0.95rem;
+  font-weight: 500;
+  padding: 0.4rem 0.8rem;
+  border-radius: 4px;
+  transition: all 0.3s ease;
+  position: relative;
+  white-space: nowrap;
+}
+
+/* Version claire - texte plus visible */
+[data-theme="light"] .nav-link {
+  color: #ffffff;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="light"] .navbar.scrolled .nav-link {
+  color: #333333;
+  text-shadow: none;
+}
+
+[data-theme="dark"] .nav-link {
+  color: #ffffff;
+}
+
+.nav-link::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 2px;
+  background: var(--accent-color);
+  transition: width 0.3s ease;
+}
+
+.nav-link:hover::after {
+  width: 70%;
+}
+
+.nav-link:hover {
+  color: var(--accent-color) !important;
+}
+
+/* Actions */
+.nav-actions {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+}
+
+/* Theme Toggle */
+.theme-toggle {
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  padding: 0.4rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s ease;
+}
+
+[data-theme="light"] .theme-toggle {
+  color: #ffffff;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="light"] .navbar.scrolled .theme-toggle {
+  color: #333333;
+  text-shadow: none;
+}
+
+.theme-toggle:hover {
+  background: var(--hover-bg);
+  color: var(--accent-color);
+}
+
+/* Language Toggle - Amélioré */
+.language-toggle {
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid var(--accent-color);
+  color: #ffffff;
+  cursor: pointer;
+  padding: 0.4rem 1rem;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+  transition: all 0.3s ease;
+  backdrop-filter: blur(5px);
+}
+
+[data-theme="light"] .language-toggle {
+  color: #ffffff;
+  border-color: #ffffff;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+[data-theme="light"] .navbar.scrolled .language-toggle {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  background: transparent;
+}
+
+[data-theme="dark"] .language-toggle {
+  color: #ffffff;
+  border-color: var(--accent-color);
+  background: rgba(255, 215, 0, 0.1);
+}
+
+.language-toggle:hover {
+  background: var(--accent-color);
+  color: #000000;
+}
+
+/* Auth Buttons - Plus compacts */
+.nav-auth {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.auth-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 1rem;
+  border: none;
+  border-radius: 20px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+/* Version claire pour auth buttons */
+[data-theme="light"] .auth-btn.signup {
+  background: transparent;
+  color: #ffffff;
+  border: 1px solid #ffffff;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="light"] .navbar.scrolled .auth-btn.signup {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  text-shadow: none;
+}
+
+[data-theme="light"] .auth-btn.login {
+  background: var(--accent-color);
+  color: #000000;
+  border: 1px solid var(--accent-color);
+}
+
+[data-theme="dark"] .auth-btn.signup {
+  background: transparent;
+  color: #ffffff;
+  border: 1px solid var(--accent-color);
+}
+
+[data-theme="dark"] .auth-btn.login {
+  background: var(--accent-color);
+  color: #000000;
+  border: 1px solid var(--accent-color);
+}
+
+.auth-btn.signup:hover {
+  background: var(--accent-color);
+  color: #000000 !important;
+  border-color: var(--accent-color);
+}
+
+.auth-btn.login:hover {
+  background: #ffffff;
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+}
+
+/* Styles pour les boutons d'authentification */
+.auth-btn.admin {
+  background: transparent;
+  color: var(--accent-color);
+  border: 2px solid var(--accent-color);
+}
+
+.auth-btn.profile {
+  background: var(--accent-color);
+  color: #000;
+}
+
+.auth-btn.logout {
+  background: transparent;
+  color: #ff4444;
+  border: 2px solid #ff4444;
+}
+
+.auth-btn.logout:hover {
+  background: #ff4444;
+  color: white;
+}
+
+/* Version claire pour la navbar transparente */
+[data-theme="light"] .auth-btn.admin {
+  color: #ffffff;
+  border-color: #ffffff;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+[data-theme="light"] .auth-btn.profile {
+  background: var(--accent-color);
+  color: #000;
+  border-color: var(--accent-color);
+}
+
+[data-theme="light"] .auth-btn.logout {
+  color: #ffffff;
+  border-color: #ffffff;
+  background: rgba(255, 68, 68, 0.2);
+}
+
+[data-theme="light"] .navbar.scrolled .auth-btn.admin {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  background: transparent;
+}
+
+[data-theme="light"] .navbar.scrolled .auth-btn.logout {
+  color: #ff4444;
+  border-color: #ff4444;
+  background: transparent;
+}
+
+/* Version desktop */
+.nav-auth.desktop {
+  display: flex;
+}
+
+/* Version mobile */
+.auth-btn.mobile {
+  width: 100%;
+  justify-content: center;
+}
+
+/* Mobile */
+.mobile-menu-btn {
+  display: none;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  padding: 0.4rem;
+}
+
+[data-theme="light"] .mobile-menu-btn {
+  color: #ffffff;
+}
+
+[data-theme="light"] .navbar.scrolled .mobile-menu-btn {
+  color: #333333;
+}
+
+.mobile-menu {
+  display: none;
+  background: var(--bg-primary);
+  padding: 1rem;
+  margin-top: 1rem;
+  border-top: 2px solid var(--accent-color);
+  border-radius: 0 0 10px 10px;
+}
+
+.mobile-link {
+  display: block;
+  color: var(--text-primary);
+  text-decoration: none;
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid var(--border-color);
+  transition: all 0.3s ease;
+  font-size: 0.95rem;
+}
+
+.mobile-link:hover {
+  background: var(--hover-bg);
+  color: var(--accent-color);
+  padding-left: 1.5rem;
+}
+
+.mobile-auth {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 1rem 0 0.5rem;
+}
+
+/* Responsive */
+@media screen and (max-width: 1024px) {
+  .nav-menu,
+  .nav-auth.desktop {
+    display: none;
+  }
+
+  .mobile-menu-btn {
+    display: block;
+  }
+
+  .mobile-menu {
+    display: block;
+  }
+
+  .logo-text {
+    font-size: 1rem;
+  }
+}
+
+@media screen and (max-width: 768px) {
+  .navbar {
+    padding: 0.8rem 1rem;
+  }
+
+  .navbar.scrolled {
+    padding: 0.6rem 1rem;
+  }
+
+  .language-toggle span {
+    display: none;
+  }
+
+  .logo-text {
+    font-size: 0.9rem;
+    /* Supprimé aussi sur mobile */
+    /* padding-left: 0.6rem; */
+    /* border-left-width: 2px; */
+  }
+}
+
+/* Pour très petits écrans */
+@media screen and (max-width: 480px) {
+  .logo-text {
+    font-size: 0.8rem;
+  }
+  
+  .nav-actions {
+    gap: 0.4rem;
+  }
+}
