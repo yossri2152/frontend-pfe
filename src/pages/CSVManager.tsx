@@ -17,19 +17,34 @@ import {
   Plus,
   RefreshCw,
   Wifi,
-  WifiOff
+  WifiOff,
+  File as FileIcon
 } from 'lucide-react';
 import csvService from '../services/csvService';
 import socketService from '../services/socketService';
 import { CSVFileSummary, CSVFileInfo, CSVDataResponse } from '../types/csv.types';
 import '../styles/CSVManager.css';
 
+// Interface étendue pour inclure fileType
+interface ExtendedFileSummary extends CSVFileSummary {
+  fileType: 'csv' | 'excel' | 'unknown';
+  createdBy?: {
+    email: string;
+    nom: string;
+    prenom: string;
+  };
+}
+
+interface ExtendedFileInfo extends CSVFileInfo {
+  fileType: 'csv' | 'excel' | 'unknown';
+}
+
 const CSVManager: React.FC = () => {
   const { user, hasRole } = useAuth();
   const navigate = useNavigate();
   
   // États pour la liste des fichiers
-  const [files, setFiles] = useState<CSVFileSummary[]>([]);
+  const [files, setFiles] = useState<ExtendedFileSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -46,7 +61,7 @@ const CSVManager: React.FC = () => {
   const [isUploading, setIsUploading] = useState(false);
 
   // États pour la visualisation
-  const [selectedFile, setSelectedFile] = useState<CSVFileInfo | null>(null);
+  const [selectedFile, setSelectedFile] = useState<ExtendedFileInfo | null>(null);
   const [fileData, setFileData] = useState<CSVDataResponse['data'] | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
@@ -65,6 +80,50 @@ const CSVManager: React.FC = () => {
 
   const isResponsable = hasRole(['responsable']);
   const isAdmin = hasRole(['admin']);
+
+  // ==================== FONCTIONS UTILITAIRES POUR LES TYPES DE FICHIERS ====================
+
+  /**
+   * Obtenir l'icône selon le type de fichier
+   */
+  const getFileIcon = (fileType: string = 'csv') => {
+    switch(fileType) {
+      case 'excel':
+        return <FileSpreadsheet size={32} color="#1E6F42" />;
+      case 'csv':
+        return <FileText size={32} color="#FFD700" />;
+      default:
+        return <FileIcon size={32} color="#999" />;
+    }
+  };
+
+  /**
+   * Obtenir le label du type de fichier
+   */
+  const getFileTypeLabel = (fileType: string = 'csv') => {
+    switch(fileType) {
+      case 'excel':
+        return 'Excel';
+      case 'csv':
+        return 'CSV';
+      default:
+        return 'Fichier';
+    }
+  };
+
+  /**
+   * Obtenir la couleur du badge selon le type
+   */
+  const getFileTypeColor = (fileType: string = 'csv') => {
+    switch(fileType) {
+      case 'excel':
+        return '#1E6F42';
+      case 'csv':
+        return '#FFD700';
+      default:
+        return '#999';
+    }
+  };
 
   // ==================== WEBSOCKET CONNECTION STATUS ====================
   useEffect(() => {
@@ -86,7 +145,7 @@ const CSVManager: React.FC = () => {
       // Admin voit tous les fichiers
       if (isAdmin) {
         setFiles(prev => [data.file, ...prev]);
-        showNotification(`Nouveau fichier: ${data.file.originalName} par ${data.uploadedBy}`);
+        showNotification(`Nouveau fichier: ${data.file.originalName} (${getFileTypeLabel(data.file.fileType)}) par ${data.uploadedBy}`);
       } 
       // Responsable voit seulement ses propres fichiers
       else if (isResponsable && data.file.createdBy?.email === user?.email) {
@@ -226,7 +285,7 @@ const CSVManager: React.FC = () => {
       setError('');
       
       const info = await csvService.getFileInfo(id);
-      setSelectedFile(info);
+      setSelectedFile(info as ExtendedFileInfo);
       
       const data = await csvService.getFileData(id, 1, 5);
       setFileData(data.data);
@@ -475,7 +534,7 @@ const CSVManager: React.FC = () => {
         <div className="header-left">
           <h1>
             <FileSpreadsheet size={28} />
-            Gestion des fichiers CSV
+            Gestion des fichiers
           </h1>
           <div className={`connection-status ${isConnected ? 'connected' : 'disconnected'}`}>
             {isConnected ? (
@@ -546,7 +605,7 @@ const CSVManager: React.FC = () => {
             {paginatedFiles.map(file => (
               <div key={file._id} className="file-card">
                 <div className="file-icon">
-                  <FileSpreadsheet size={32} />
+                  {getFileIcon(file.fileType)}
                 </div>
                 <div className="file-info">
                   <h3 title={file.originalName}>
@@ -555,6 +614,12 @@ const CSVManager: React.FC = () => {
                       : file.originalName}
                   </h3>
                   <div className="file-meta">
+                    <span 
+                      className="file-type-badge"
+                      style={{ backgroundColor: getFileTypeColor(file.fileType) + '20', color: getFileTypeColor(file.fileType) }}
+                    >
+                      {getFileTypeLabel(file.fileType)}
+                    </span>
                     <span className="file-size">{formatFileSize(file.size)}</span>
                     <span className="file-rows">{formatNumber(file.rowCount)} lignes</span>
                   </div>
@@ -650,7 +715,7 @@ const CSVManager: React.FC = () => {
             <div className="modal-header">
               <h2>
                 <Upload size={24} />
-                Uploader un fichier CSV
+                Uploader un fichier
               </h2>
               <button 
                 className="close-btn"
@@ -669,16 +734,20 @@ const CSVManager: React.FC = () => {
             <div className="upload-area">
               <input
                 type="file"
-                accept=".csv"
+                accept=".csv,.xlsx,.xls"
                 onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-                id="csv-upload"
+                id="file-upload"
                 disabled={isUploading}
               />
-              <label htmlFor="csv-upload" className={`upload-label ${isUploading ? 'disabled' : ''}`}>
+              <label htmlFor="file-upload" className={`upload-label ${isUploading ? 'disabled' : ''}`}>
                 <Upload size={32} />
                 {uploadFile ? (
                   <div className="file-selected">
-                    <FileSpreadsheet size={20} />
+                    {uploadFile.name.endsWith('.csv') ? (
+                      <FileText size={20} color="#FFD700" />
+                    ) : (
+                      <FileSpreadsheet size={20} color="#1E6F42" />
+                    )}
                     <span>{uploadFile.name}</span>
                     <span className="file-size">
                       ({formatFileSize(uploadFile.size)})
@@ -687,7 +756,7 @@ const CSVManager: React.FC = () => {
                 ) : (
                   <>
                     <span className="upload-text">Cliquez pour sélectionner</span>
-                    <span className="upload-hint">ou glissez-déposez un fichier CSV</span>
+                    <span className="upload-hint">CSV, Excel (.xlsx, .xls) acceptés</span>
                   </>
                 )}
               </label>
@@ -733,10 +802,17 @@ const CSVManager: React.FC = () => {
           <div className="modal-content large" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <div className="header-title">
-                <FileSpreadsheet size={24} />
+                {selectedFile.fileType === 'excel' ? (
+                  <FileSpreadsheet size={24} color="#1E6F42" />
+                ) : (
+                  <FileText size={24} color="#FFD700" />
+                )}
                 <h2>
                   {selectedFile.originalName}
                   <span className="file-stats">
+                    <span className={`file-type-badge`} style={{ backgroundColor: getFileTypeColor(selectedFile.fileType) + '20', color: getFileTypeColor(selectedFile.fileType) }}>
+                      {getFileTypeLabel(selectedFile.fileType)}
+                    </span>
                     {formatNumber(selectedFile.rowCount)} lignes · {selectedFile.headers.length} colonnes
                     {isAdmin && <span className="read-only-badge">Lecture seule</span>}
                   </span>
@@ -802,8 +878,8 @@ const CSVManager: React.FC = () => {
                           <tr key={globalIndex}>
                             {fileData.headers.map(header => (
                               <td key={header} title={row[header]}>
-                                {row[header]?.length > 5 
-                                  ? row[header].substring(0, 5) + '...' 
+                                {row[header]?.length > 50 
+                                  ? row[header].substring(0, 50) + '...' 
                                   : row[header] || ''}
                               </td>
                             ))}

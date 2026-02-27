@@ -1,95 +1,200 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { 
   FileText, 
-  Eye, 
-  Search,
-  Loader,
-  Filter,
-  Calendar,
-  User,
-  CheckCircle,
-  AlertCircle,
+  Eye,
   X,
   ChevronLeft,
   ChevronRight,
-  ShoppingCart
+  Search,
+  Loader,
+  FileSpreadsheet,
+  CheckCircle,
+  AlertCircle,
+  Clock,
+  BarChart3,
+  RefreshCw,
+  Filter,
+  Calendar,
+  Download,
+  ShoppingCart,
+  Globe,
+  User
 } from 'lucide-react';
 import api from '../services/api';
 import '../styles/ClientReports.css';
 
-interface Report {
+interface PublicLot {
   _id: string;
   lotId: string;
   productType: string;
+  fileName: string;
+  category: string;
   analysis: {
     decision: string;
     riskLevel: string;
     issueCount: number;
   };
-  aiReport: {
-    resume: string;
-    conclusion: string;
+  aiReport?: {
+    resume?: string;
+    conclusion?: string;
     details?: Record<string, string>;
     recommandations?: string[];
   };
+  detailedReport: string;
   publishedAt: string;
-  publishedBy: string | null;
+  publishedBy: string | { prenom: string; nom: string; };
+  analyzedAt: string;
 }
+
+// Mapping pour normaliser les types de produits (de la BD vers l'affichage)
+const PRODUCT_TYPE_MAP: Record<string, string> = {
+  'tomate': 'tomates',
+  'tomates': 'tomates',
+  'agrume': 'agrumes',
+  'agrumes': 'agrumes',
+  'fraise': 'fraises',
+  'fraises': 'fraises',
+  'datte': 'dattes',
+  'dattes': 'dattes'
+};
+
+// Mapping inverse pour les filtres (de l'affichage vers la BD)
+const FILTER_TO_DB: Record<string, string[]> = {
+  'tomates': ['tomate', 'tomates'],
+  'agrumes': ['agrume', 'agrumes'],
+  'fraises': ['fraise', 'fraises'],
+  'dattes': ['datte', 'dattes']
+};
 
 const ClientReports: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [reports, setReports] = useState<Report[]>([]);
+  
+  const [lots, setLots] = useState<PublicLot[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedProduct, setSelectedProduct] = useState('all');
-  const [selectedReport, setSelectedReport] = useState<Report | null>(null);
-  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [selectedProductType, setSelectedProductType] = useState<string>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [selectedLot, setSelectedLot] = useState<PublicLot | null>(null);
+  const [showReportModal, setShowReportModal] = useState(false);
+
   const itemsPerPage = 12;
 
-  useEffect(() => {
-    loadPublicReports();
-  }, [currentPage, selectedProduct]);
+  /**
+   * Extrait un résumé du rapport détaillé
+   */
+  const extractSummary = (detailedReport: string): string => {
+    if (!detailedReport) return '';
+    
+    const lines = detailedReport.split('\n');
+    
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.includes('━━━━')) continue;
+      
+      if (trimmed.length > 15 && 
+          !trimmed.includes('Catégorie') && 
+          !trimmed.includes('lot_id') &&
+          !trimmed.includes('━━━━')) {
+        return trimmed;
+      }
+    }
+    
+    for (let i = 2; i < Math.min(10, lines.length); i++) {
+      const line = lines[i].trim();
+      if (line && !line.includes('━━━━') && line.length > 10) {
+        return line;
+      }
+    }
+    
+    return 'Rapport disponible';
+  };
 
-  const loadPublicReports = async () => {
+  // Charger les lots publics
+  useEffect(() => {
+    loadPublicLots();
+  }, [currentPage, selectedProductType]);
+
+  const loadPublicLots = async () => {
     try {
       setLoading(true);
-      const response = await api.get('/analysis/public/lots', {
-        params: {
-          page: currentPage,
-          limit: itemsPerPage,
-          productType: selectedProduct !== 'all' ? selectedProduct : undefined
-        }
-      });
-      setReports(response.data.data.lots);
-      setTotalPages(response.data.data.pagination.pages);
+      const params: any = {
+        page: currentPage,
+        limit: itemsPerPage
+      };
+      
+      // Si un filtre est sélectionné, envoyer le bon format à l'API
+      if (selectedProductType !== 'all') {
+        // Envoyer le singulier à l'API (format probable dans la BD)
+        const dbValue = selectedProductType === 'tomates' ? 'tomate' :
+                       selectedProductType === 'agrumes' ? 'agrume' :
+                       selectedProductType === 'fraises' ? 'fraise' :
+                       selectedProductType === 'dattes' ? 'datte' : 
+                       selectedProductType;
+        params.productType = dbValue;
+      }
+      
+      console.log('🔍 Filtre appliqué:', selectedProductType, '→', params.productType);
+      
+      const response = await api.get('/analysis/public/lots', { params });
+      
+      if (response.data.success) {
+        setLots(response.data.data.lots || []);
+        setTotalPages(response.data.data.pagination.pages);
+      }
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'Erreur lors du chargement des rapports');
     } finally {
       setLoading(false);
     }
   };
 
-  const filteredReports = reports.filter(report =>
-    report.lotId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    report.productType.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Fonction de filtrage local (pour la recherche textuelle uniquement)
+  const filteredLots = lots.filter(lot => {
+    // Normaliser le type de produit du lot pour l'affichage
+    const normalizedLotType = PRODUCT_TYPE_MAP[lot.productType?.toLowerCase()] || lot.productType;
+    
+    // Recherche textuelle
+    const matchesSearch = searchTerm === '' || 
+      lot.lotId?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      normalizedLotType?.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    return matchesSearch;
+  });
 
-  const getStatusColor = (decision: string) => {
-    return decision === 'Lot Sain' ? 'status-sain' : 'status-endommage';
+  const handleViewReport = (lot: PublicLot) => {
+    setSelectedLot(lot);
+    setShowReportModal(true);
   };
 
-  const getStatusIcon = (decision: string) => {
-    return decision === 'Lot Sain' ? <CheckCircle size={16} /> : <AlertCircle size={16} />;
+  /**
+   * Normaliser le type de produit et rediriger vers la page d'achat
+   */
+  const handleCreatePurchaseRequest = (lot: PublicLot) => {
+    // Normaliser le type de produit
+    const rawProductType = lot.productType?.toLowerCase().trim() || 'dattes';
+    const normalizedProduct = PRODUCT_TYPE_MAP[rawProductType] || 'dattes';
+    
+    console.log('📦 Produit original:', rawProductType);
+    console.log('📦 Produit normalisé:', normalizedProduct);
+    
+    navigate('/dashboard/purchases', {
+      state: {
+        preselectedProduct: normalizedProduct,
+        lotId: lot._id,
+        lotName: lot.lotId,
+        fromReport: true
+      }
+    });
   };
 
   const formatDate = (dateString: string) => {
+    if (!dateString) return '';
     return new Date(dateString).toLocaleDateString('fr-FR', {
       day: '2-digit',
       month: '2-digit',
@@ -99,27 +204,64 @@ const ClientReports: React.FC = () => {
     });
   };
 
-  const getProductLabel = (type: string) => {
-    const labels: Record<string, string> = {
-      tomate: '🍅 Tomates',
-      agrume: '🍊 Agrumes',
-      fraise: '🍓 Fraises',
-      datte: '🌴 Dattes'
-    };
-    return labels[type] || type;
+  const getProductIcon = (productType: string) => {
+    // Normaliser d'abord
+    const normalized = PRODUCT_TYPE_MAP[productType?.toLowerCase()] || productType;
+    
+    switch(normalized) {
+      case 'tomates': return '🍅';
+      case 'agrumes': return '🍊';
+      case 'fraises': return '🍓';
+      case 'dattes': return '🌴';
+      default: return '📦';
+    }
   };
 
-  const handlePurchaseRequest = (report: Report) => {
-    navigate('/dashboard/purchases', {
-      state: {
-        preselectedProduct: report.productType,
-        lotId: report.lotId
-      }
-    });
+  const getProductLabel = (type: string) => {
+    // Normaliser d'abord
+    const normalized = PRODUCT_TYPE_MAP[type?.toLowerCase()] || type;
+    
+    const labels: Record<string, string> = {
+      tomates: 'Tomates',
+      agrumes: 'Agrumes',
+      fraises: 'Fraises',
+      dattes: 'Dattes'
+    };
+    return labels[normalized] || type;
+  };
+
+  const getDecisionBadge = (decision: string) => {
+    if (decision === 'SAIN') {
+      return <span className="badge-sain">✅ SAIN</span>;
+    }
+    return <span className="badge-endommage">❌ ENDOMMAGÉ</span>;
+  };
+
+  const getStatusColor = (decision: string) => {
+    return decision === 'SAIN' ? 'sain' : 'endommage';
+  };
+
+  /**
+   * Obtient un résumé pour le lot
+   */
+  const getLotSummary = (lot: PublicLot): string => {
+    if (lot.aiReport?.resume) {
+      return lot.aiReport.resume;
+    }
+    
+    if (lot.detailedReport) {
+      const summary = extractSummary(lot.detailedReport);
+      if (summary) return summary;
+    }
+    
+    return lot.analysis?.decision === 'SAIN' 
+      ? 'Lot conforme aux normes de qualité'
+      : 'Lot présentant des anomalies de qualité';
   };
 
   return (
     <div className="client-reports">
+      {/* En-tête */}
       <div className="reports-header">
         <h1>
           <FileText size={28} />
@@ -130,8 +272,11 @@ const ClientReports: React.FC = () => {
         </p>
       </div>
 
+      {/* Messages */}
       {error && <div className="alert alert-error">{error}</div>}
+      {success && <div className="alert alert-success">{success}</div>}
 
+      {/* Filtres */}
       <div className="filters-bar">
         <div className="search-box">
           <Search size={18} />
@@ -142,25 +287,57 @@ const ClientReports: React.FC = () => {
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        
-        <div className="product-filter">
-          <Filter size={18} />
-          <select 
-            value={selectedProduct}
-            onChange={(e) => {
-              setSelectedProduct(e.target.value);
+
+        <div className="product-filters">
+          <button
+            className={`filter-btn ${selectedProductType === 'all' ? 'active' : ''}`}
+            onClick={() => {
+              setSelectedProductType('all');
               setCurrentPage(1);
             }}
           >
-            <option value="all">Tous les produits</option>
-            <option value="tomate">🍅 Tomates</option>
-            <option value="agrume">🍊 Agrumes</option>
-            <option value="fraise">🍓 Fraises</option>
-            <option value="datte">🌴 Dattes</option>
-          </select>
+            Tous les produits
+          </button>
+          <button
+            className={`filter-btn ${selectedProductType === 'tomates' ? 'active' : ''}`}
+            onClick={() => {
+              setSelectedProductType('tomates');
+              setCurrentPage(1);
+            }}
+          >
+            🍅 Tomates
+          </button>
+          <button
+            className={`filter-btn ${selectedProductType === 'agrumes' ? 'active' : ''}`}
+            onClick={() => {
+              setSelectedProductType('agrumes');
+              setCurrentPage(1);
+            }}
+          >
+            🍊 Agrumes
+          </button>
+          <button
+            className={`filter-btn ${selectedProductType === 'fraises' ? 'active' : ''}`}
+            onClick={() => {
+              setSelectedProductType('fraises');
+              setCurrentPage(1);
+            }}
+          >
+            🍓 Fraises
+          </button>
+          <button
+            className={`filter-btn ${selectedProductType === 'dattes' ? 'active' : ''}`}
+            onClick={() => {
+              setSelectedProductType('dattes');
+              setCurrentPage(1);
+            }}
+          >
+            🌴 Dattes
+          </button>
         </div>
       </div>
 
+      {/* Grille des rapports */}
       {loading ? (
         <div className="loading-spinner">
           <Loader size={40} className="spin" />
@@ -168,79 +345,74 @@ const ClientReports: React.FC = () => {
         </div>
       ) : (
         <>
-          {filteredReports.length === 0 ? (
-            <div className="no-reports">
-              <FileText size={48} />
-              <p>Aucun rapport publié pour le moment</p>
-            </div>
-          ) : (
-            <div className="reports-grid">
-              {filteredReports.map((report) => (
-                <div key={report._id} className="report-card">
+          <div className="reports-grid">
+            {filteredLots.length > 0 ? (
+              filteredLots.map(lot => (
+                <div key={lot._id} className="report-card">
                   <div className="report-header">
-                    <span className="product-badge">{getProductLabel(report.productType)}</span>
-                    <span className={`status-badge ${getStatusColor(report.analysis?.decision)}`}>
-                      {getStatusIcon(report.analysis?.decision)}
-                      {report.analysis?.decision}
-                    </span>
-                  </div>
-                  
-                  <div className="report-body">
-                    <h3>{report.lotId}</h3>
-                    <p className="report-resume">{report.aiReport?.resume || 'Aucun résumé disponible'}</p>
-                    
-                    <div className="report-meta">
-                      <div className="meta-item">
-                        <Calendar size={14} />
-                        <span>Publié le {formatDate(report.publishedAt)}</span>
-                      </div>
-                      {report.publishedBy && (
-                        <div className="meta-item">
-                          <User size={14} />
-                          <span>par {report.publishedBy}</span>
-                        </div>
-                      )}
+                    <div className="product-icon">
+                      {getProductIcon(lot.productType)}
                     </div>
+                    <div className="report-title">
+                      <h3>{lot.lotId}</h3>
+                      {getDecisionBadge(lot.analysis?.decision)}
+                    </div>
+                  </div>
 
-                    <div className="risk-indicator">
-                      <span className="risk-label">Niveau de risque:</span>
-                      <span className={`risk-value risk-${report.analysis?.riskLevel?.toLowerCase()}`}>
-                        {report.analysis?.riskLevel}
-                      </span>
+                  <div className="report-summary">
+                    <p className="summary-text">
+                      {getLotSummary(lot)}
+                    </p>
+                  </div>
+
+                  <div className="report-meta">
+                    <div className="meta-item">
+                      <Calendar size={14} />
+                      <span>Publié le {formatDate(lot.publishedAt)}</span>
+                    </div>
+                    <div className="meta-item">
+                      <User size={14} />
+                      <span>par {typeof lot.publishedBy === 'string' ? lot.publishedBy : `${lot.publishedBy?.prenom} ${lot.publishedBy?.nom}`}</span>
+                    </div>
+                    <div className="meta-item risk">
+                      <AlertCircle size={14} />
+                      <span>Niveau de risque: <strong>{lot.analysis?.riskLevel || 'Non défini'}</strong></span>
                     </div>
                   </div>
-                  
+
                   <div className="report-actions">
                     <button 
-                      className="view-details-btn"
-                      onClick={() => {
-                        setSelectedReport(report);
-                        setShowDetailModal(true);
-                      }}
+                      className="btn-view"
+                      onClick={() => handleViewReport(lot)}
                     >
                       <Eye size={16} />
                       Détails
                     </button>
-                    
                     <button 
-                      className="purchase-btn"
-                      onClick={() => handlePurchaseRequest(report)}
+                      className="btn-purchase"
+                      onClick={() => handleCreatePurchaseRequest(lot)}
                     >
                       <ShoppingCart size={16} />
                       Acheter
                     </button>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
+              ))
+            ) : (
+              <div className="no-results">
+                <FileText size={48} />
+                <p>Aucun rapport trouvé</p>
+              </div>
+            )}
+          </div>
 
+          {/* Pagination */}
           {totalPages > 1 && (
             <div className="pagination">
               <button
-                className="pagination-btn"
                 onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
                 disabled={currentPage === 1}
+                className="pagination-btn"
               >
                 <ChevronLeft size={18} />
                 Précédent
@@ -249,9 +421,9 @@ const ClientReports: React.FC = () => {
                 Page {currentPage} / {totalPages}
               </span>
               <button
-                className="pagination-btn"
                 onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))}
                 disabled={currentPage === totalPages}
+                className="pagination-btn"
               >
                 Suivant
                 <ChevronRight size={18} />
@@ -261,83 +433,94 @@ const ClientReports: React.FC = () => {
         </>
       )}
 
-      {/* Modal de détail */}
-      {showDetailModal && selectedReport && (
-        <div className="modal-overlay" onClick={() => setShowDetailModal(false)}>
+      {/* Modal de rapport détaillé */}
+      {showReportModal && selectedLot && (
+        <div className="modal-overlay" onClick={() => setShowReportModal(false)}>
           <div className="modal-content large" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h2>
                 <FileText size={24} />
-                Rapport détaillé - {selectedReport.lotId}
+                Rapport détaillé - {selectedLot.lotId}
               </h2>
-              <button className="close-btn" onClick={() => setShowDetailModal(false)}>
+              <button 
+                className="close-btn"
+                onClick={() => setShowReportModal(false)}
+              >
                 <X size={20} />
               </button>
             </div>
-            
-            <div className="report-detail">
-              <div className={`detail-status ${getStatusColor(selectedReport.analysis?.decision)}`}>
-                <h3>{selectedReport.analysis?.decision}</h3>
-                <p>Niveau de risque : <strong>{selectedReport.analysis?.riskLevel}</strong></p>
-                <p className="product-info">Produit : {getProductLabel(selectedReport.productType)}</p>
+
+            <div className="report-content">
+              {/* Décision en haut */}
+              <div className={`decision-banner ${getStatusColor(selectedLot.analysis?.decision)}`}>
+                <h3>{selectedLot.analysis?.decision === 'SAIN' ? '✅ SAIN' : '❌ ENDOMMAGÉ'}</h3>
+                <p>Niveau de risque : <strong>{selectedLot.analysis?.riskLevel || 'Non défini'}</strong></p>
+                <p className="product-info-text">Produit : {getProductLabel(selectedLot.productType)}</p>
               </div>
 
-              {selectedReport.aiReport?.resume && (
+              {/* Résumé si disponible */}
+              {selectedLot.aiReport?.resume && (
                 <div className="detail-section">
                   <h4>📋 Résumé</h4>
-                  <p>{selectedReport.aiReport.resume}</p>
+                  <p>{selectedLot.aiReport.resume}</p>
                 </div>
               )}
 
-              {selectedReport.aiReport?.details && (
-                <div className="detail-section">
-                  <h4>📊 Analyse détaillée</h4>
-                  <div className="details-grid">
-                    {Object.entries(selectedReport.aiReport.details).map(([key, value]) => (
-                      <div key={key} className="detail-item">
-                        <strong>{key}:</strong>
-                        <span>{value as string}</span>
-                      </div>
-                    ))}
-                  </div>
+              {/* RAPPORT DÉTAILLÉ */}
+              {selectedLot.detailedReport ? (
+                <div className="detailed-report">
+                  <h4>📄 Rapport complet</h4>
+                  <pre className="report-pre">{selectedLot.detailedReport}</pre>
+                </div>
+              ) : (
+                <div className="no-report">
+                  <p>Aucun rapport détaillé disponible</p>
                 </div>
               )}
 
-              {selectedReport.aiReport?.recommandations && selectedReport.aiReport.recommandations.length > 0 && (
+              {/* Recommandations si disponibles */}
+              {selectedLot.aiReport?.recommandations && selectedLot.aiReport.recommandations.length > 0 && (
                 <div className="detail-section">
                   <h4>💡 Recommandations</h4>
                   <ul className="recommandations-list">
-                    {selectedReport.aiReport.recommandations.map((rec, i) => (
+                    {selectedLot.aiReport.recommandations.map((rec, i) => (
                       <li key={i}>{rec}</li>
                     ))}
                   </ul>
                 </div>
               )}
 
-              <div className="detail-section">
-                <h4>📌 Conclusion</h4>
-                <p className={`conclusion ${getStatusColor(selectedReport.analysis?.decision)}`}>
-                  {selectedReport.aiReport?.conclusion || selectedReport.analysis?.decision}
-                </p>
-              </div>
+              {/* Conclusion */}
+              {selectedLot.aiReport?.conclusion && (
+                <div className="detail-section">
+                  <h4>📌 Conclusion</h4>
+                  <p className={`conclusion ${getStatusColor(selectedLot.analysis?.decision)}`}>
+                    {selectedLot.aiReport.conclusion}
+                  </p>
+                </div>
+              )}
 
-              <div className="detail-footer">
-                <small>Publié le {formatDate(selectedReport.publishedAt)}</small>
-                {selectedReport.publishedBy && (
-                  <small> par {selectedReport.publishedBy}</small>
-                )}
+              {/* Métadonnées */}
+              <div className="report-metadata">
+                <p>
+                  <Clock size={14} />
+                  Publié le {formatDate(selectedLot.publishedAt)} par {typeof selectedLot.publishedBy === 'string' ? selectedLot.publishedBy : `${selectedLot.publishedBy?.prenom} ${selectedLot.publishedBy?.nom}`}
+                </p>
               </div>
             </div>
 
             <div className="modal-actions">
-              <button className="cancel-btn" onClick={() => setShowDetailModal(false)}>
+              <button 
+                className="cancel-btn"
+                onClick={() => setShowReportModal(false)}
+              >
                 Fermer
               </button>
               <button 
                 className="purchase-modal-btn"
                 onClick={() => {
-                  setShowDetailModal(false);
-                  handlePurchaseRequest(selectedReport);
+                  setShowReportModal(false);
+                  handleCreatePurchaseRequest(selectedLot);
                 }}
               >
                 <ShoppingCart size={16} />

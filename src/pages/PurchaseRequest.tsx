@@ -14,7 +14,8 @@ import {
   MapPin,
   Euro,
   Dices,
-  Loader
+  Loader,
+  FileText
 } from 'lucide-react';
 import api from '../services/api';
 import '../styles/PurchaseRequest.css';
@@ -36,14 +37,37 @@ interface PurchaseRequest {
   status: 'en_attente' | 'approuve' | 'refuse';
   createdAt: string;
   adminComment?: string;
+  lotId?: string;
+  lotNumber?: string;
 }
 
+// Liste des produits avec leurs labels et valeurs (cohérents)
 const PRODUCTS = [
-  { value: 'dattes', label: '🍇 Dattes (Deglet Nour)' },
-  { value: 'fraises', label: '🍓 Fraises' },
   { value: 'tomates', label: '🍅 Tomates' },
-  { value: 'agrumes', label: '🍊 Agrumes' }
+  { value: 'agrumes', label: '🍊 Agrumes' },
+  { value: 'fraises', label: '🍓 Fraises' },
+  { value: 'dattes', label: '🌴 Dattes' }
 ];
+
+// Mapping des prix par défaut
+const DEFAULT_PRICE_RANGES: Record<string, Record<string, PriceRange>> = {
+  tomates: {
+    national: { min: 1.5, max: 4, currency: 'DT' },
+    international: { min: 2, max: 5, currency: '€' }
+  },
+  agrumes: {
+    national: { min: 2, max: 5, currency: 'DT' },
+    international: { min: 3, max: 6, currency: '€' }
+  },
+  fraises: {
+    national: { min: 3, max: 7, currency: 'DT' },
+    international: { min: 4, max: 8, currency: '€' }
+  },
+  dattes: {
+    national: { min: 8, max: 18, currency: 'DT' },
+    international: { min: 10, max: 22, currency: '€' }
+  }
+};
 
 const PurchaseRequest: React.FC = () => {
   const { user } = useAuth();
@@ -57,33 +81,67 @@ const PurchaseRequest: React.FC = () => {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [priceRange, setPriceRange] = useState<PriceRange>({ min: 0, max: 0, currency: 'DT' });
+  const [selectedLotInfo, setSelectedLotInfo] = useState<{lotId: string, lotName: string} | null>(null);
 
   const [formData, setFormData] = useState({
     productType: 'dattes',
     quantity: '',
     tradeType: 'national' as 'national' | 'international',
-    proposedPrice: ''
+    proposedPrice: '',
+    lotId: '',
+    lotNumber: ''
   });
 
+  // Charger les demandes au chargement
   useEffect(() => {
     loadRequests();
-    
-    // Vérifier si on a reçu un produit présélectionné depuis la navigation
+  }, []);
+
+  // Vérifier si on a reçu un produit présélectionné depuis la navigation
+  useEffect(() => {
     if (location.state?.preselectedProduct) {
+      const product = location.state.preselectedProduct;
+      const lotId = location.state.lotId;
+      const lotName = location.state.lotName;
+      const fromReport = location.state.fromReport;
+      
+      console.log('🔍 Produit reçu du rapport:', product);
+      console.log('🔍 Lot:', lotName);
+      
+      // Vérifier que le produit est dans la liste
+      const isValidProduct = PRODUCTS.some(p => p.value === product);
+      
+      if (!isValidProduct) {
+        console.warn('⚠️ Produit invalide reçu, utilisation de dattes par défaut');
+      }
+      
       setFormData(prev => ({
         ...prev,
-        productType: location.state.preselectedProduct
+        productType: isValidProduct ? product : 'dattes',
+        lotId: lotId || '',
+        lotNumber: lotName || ''
       }));
+      
+      if (lotId || lotName) {
+        setSelectedLotInfo({
+          lotId: lotId || '',
+          lotName: lotName || ''
+        });
+      }
+      
       setShowForm(true);
     }
   }, [location.state]);
 
+  // Charger la fourchette de prix quand le produit ou le type change
   useEffect(() => {
     if (formData.productType && formData.tradeType) {
+      console.log('📊 Chargement des prix pour:', formData.productType, formData.tradeType);
       fetchPriceRange();
     }
   }, [formData.productType, formData.tradeType]);
 
+  // Calculer le total quand quantité ou prix change
   useEffect(() => {
     if (formData.quantity && formData.proposedPrice) {
       calculateTotal();
@@ -104,20 +162,30 @@ const PurchaseRequest: React.FC = () => {
 
   const fetchPriceRange = async () => {
     try {
+      // Utiliser d'abord les données locales
+      const localRange = DEFAULT_PRICE_RANGES[formData.productType]?.[formData.tradeType];
+      if (localRange) {
+        setPriceRange(localRange);
+        
+        // Suggérer un prix moyen
+        const avgPrice = (localRange.min + localRange.max) / 2;
+        setFormData(prev => ({
+          ...prev,
+          proposedPrice: avgPrice.toFixed(2)
+        }));
+      }
+      
+      // Appeler l'API pour confirmation
       const response = await api.get('/purchases/price-range', {
         params: {
           productType: formData.productType,
           tradeType: formData.tradeType
         }
       });
-      setPriceRange(response.data.data);
       
-      // Suggérer un prix moyen
-      const avgPrice = (response.data.data.min + response.data.data.max) / 2;
-      setFormData(prev => ({
-        ...prev,
-        proposedPrice: avgPrice.toFixed(2)
-      }));
+      if (response.data.success) {
+        setPriceRange(response.data.data);
+      }
     } catch (err: any) {
       console.error('Erreur prix:', err);
     }
@@ -148,10 +216,15 @@ const PurchaseRequest: React.FC = () => {
       setLoading(true);
       
       const data = {
-        ...formData,
+        productType: formData.productType,
         quantity: parseFloat(formData.quantity),
-        proposedPrice: parseFloat(formData.proposedPrice)
+        tradeType: formData.tradeType,
+        proposedPrice: parseFloat(formData.proposedPrice),
+        lotId: formData.lotId || undefined,
+        lotNumber: formData.lotNumber || undefined
       };
+
+      console.log('📤 Envoi demande:', data);
 
       if (editingId) {
         await api.put(`/purchases/requests/${editingId}`, data);
@@ -163,6 +236,7 @@ const PurchaseRequest: React.FC = () => {
 
       setShowForm(false);
       setEditingId(null);
+      setSelectedLotInfo(null);
       resetForm();
       loadRequests();
       
@@ -179,7 +253,9 @@ const PurchaseRequest: React.FC = () => {
       productType: request.productType,
       quantity: request.quantity.toString(),
       tradeType: request.tradeType,
-      proposedPrice: request.proposedPrice.toString()
+      proposedPrice: request.proposedPrice.toString(),
+      lotId: request.lotId || '',
+      lotNumber: request.lotNumber || ''
     });
     setEditingId(request._id);
     setShowForm(true);
@@ -203,7 +279,9 @@ const PurchaseRequest: React.FC = () => {
       productType: 'dattes',
       quantity: '',
       tradeType: 'national',
-      proposedPrice: ''
+      proposedPrice: '',
+      lotId: '',
+      lotNumber: ''
     });
   };
 
@@ -234,6 +312,7 @@ const PurchaseRequest: React.FC = () => {
           onClick={() => {
             resetForm();
             setEditingId(null);
+            setSelectedLotInfo(null);
             setShowForm(!showForm);
           }}
         >
@@ -248,6 +327,13 @@ const PurchaseRequest: React.FC = () => {
         <div className="request-form">
           <h2>{editingId ? 'Modifier la demande' : 'Nouvelle demande d\'achat'}</h2>
           
+          {selectedLotInfo && (
+            <div className="lot-info-banner">
+              <FileText size={16} />
+              <span>Demande basée sur le rapport qualité du lot <strong>{selectedLotInfo.lotName}</strong></span>
+            </div>
+          )}
+          
           <form onSubmit={handleSubmit}>
             <div className="form-group">
               <label>Produit</label>
@@ -255,13 +341,13 @@ const PurchaseRequest: React.FC = () => {
                 value={formData.productType}
                 onChange={(e) => setFormData({...formData, productType: e.target.value})}
                 required
-                disabled={!!location.state?.preselectedProduct} // Désactiver si vient d'un rapport
+                disabled={!!selectedLotInfo}
               >
                 {PRODUCTS.map(p => (
                   <option key={p.value} value={p.value}>{p.label}</option>
                 ))}
               </select>
-              {location.state?.preselectedProduct && (
+              {selectedLotInfo && (
                 <small className="field-note">Produit défini par le rapport qualité</small>
               )}
             </div>
@@ -352,11 +438,17 @@ const PurchaseRequest: React.FC = () => {
             {requests.map(request => (
               <div key={request._id} className={`request-card ${request.status}`}>
                 <div className="request-header">
-                  <h3>{PRODUCTS.find(p => p.value === request.productType)?.label}</h3>
+                  <h3>{PRODUCTS.find(p => p.value === request.productType)?.label || request.productType}</h3>
                   {getStatusBadge(request.status)}
                 </div>
 
                 <div className="request-details">
+                  {request.lotNumber && (
+                    <div className="detail-item">
+                      <span>Lot:</span>
+                      <strong>{request.lotNumber}</strong>
+                    </div>
+                  )}
                   <div className="detail-item">
                     <span>Quantité:</span>
                     <strong>{request.quantity} kg</strong>

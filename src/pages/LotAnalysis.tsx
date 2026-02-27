@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import socketService from '../services/socketService';
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 import { 
   Brain, 
   FileText, 
@@ -19,7 +21,9 @@ import {
   RefreshCw,
   Zap,
   Globe,
-  Download
+  Download,
+  AlertTriangle,
+  Printer
 } from 'lucide-react';
 import api from '../services/api';
 import '../styles/LotAnalysis.css';
@@ -36,46 +40,52 @@ interface CSVFile {
 
 interface AnalysisStats {
   total: number;
-  sains: number;
-  endommages: number;
-  erreurs: number;
+  SAIN: number;
+  ENDOMMAGÉ: number;
+  ERREUR: number;
 }
 
 interface Lot {
   _id: string;
   lotId: string;
   fileName: string;
+  category: string;
   productType: string;
-  temperature: number;
-  humidity: number;
-  rain: number;
-  pressure: number;
+  year: number;
+  month: number;
+  initialQuality: string;
+  originRegion: string;
+  destinationRegion: string;
+  transportMode: string;
+  distance: number;
   duration: number;
-  shock: string;
+  temperatureMin: number;
+  temperatureMax: number;
+  humidityMin: number;
+  humidityMax: number;
+  shock: number;
+  pressure: number;
+  rain: number;
   sunExposure: number;
+  ventilation: string;
+  weight: number;
+  purchasePrice: number;
+  salePrice: number;
+  transportCost: number;
+  margin: number;
+  marginPercent: number;
+  automaticDecision: string;
   isPublic?: boolean;
   publishedAt?: string;
   analysis: {
     issues: string[];
     riskLevel: string;
     decision: string;
-    issueCount: number;
+    isCompliant: boolean;
+    details: Record<string, any>;
   };
-  aiReport: {
-    resume: string;
-    niveau_risque: string;
-    details: {
-      temperature: string;
-      humidite: string;
-      pression: string;
-      pluie: string;
-      duree: string;
-      choc: string;
-      soleil: string;
-    };
-    recommandations: string[];
-    conclusion: string;
-  };
+  detailedReport: string;
+  ollamaReport: any;
   analyzedAt: string;
 }
 
@@ -98,9 +108,9 @@ const LotAnalysis: React.FC = () => {
   const [lots, setLots] = useState<Lot[]>([]);
   const [stats, setStats] = useState<AnalysisStats>({
     total: 0,
-    sains: 0,
-    endommages: 0,
-    erreurs: 0
+    SAIN: 0,
+    ENDOMMAGÉ: 0,
+    ERREUR: 0
   });
   
   const [loading, setLoading] = useState(false);
@@ -111,6 +121,7 @@ const LotAnalysis: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedLot, setSelectedLot] = useState<Lot | null>(null);
   const [showReportModal, setShowReportModal] = useState(false);
+  const [detailedReport, setDetailedReport] = useState<string>('');
   
   // États pour la progression temps réel
   const [analysisProgress, setAnalysisProgress] = useState<AnalysisProgress | null>(null);
@@ -154,26 +165,45 @@ const LotAnalysis: React.FC = () => {
         _id: `temp-${Date.now()}-${Math.random()}`,
         lotId: data.lotId || `LOT-${Date.now()}`,
         fileName: selectedFile?.originalName || '',
+        category: data.lotData?.category || '',
         productType: data.productType || 'inconnu',
-        temperature: data.lotData?.temperature || 0,
-        humidity: data.lotData?.humidity || 0,
-        rain: data.lotData?.rain || 0,
-        pressure: data.lotData?.pressure || 0,
+        year: data.lotData?.year || 2026,
+        month: data.lotData?.month || 0,
+        initialQuality: data.lotData?.initialQuality || '',
+        originRegion: data.lotData?.originRegion || '',
+        destinationRegion: data.lotData?.destinationRegion || '',
+        transportMode: data.lotData?.transportMode || '',
+        distance: data.lotData?.distance || 0,
         duration: data.lotData?.duration || 0,
-        shock: data.lotData?.shock || 'non',
+        temperatureMin: data.lotData?.temperatureMin || 0,
+        temperatureMax: data.lotData?.temperatureMax || 0,
+        humidityMin: data.lotData?.humidityMin || 0,
+        humidityMax: data.lotData?.humidityMax || 0,
+        shock: data.lotData?.shock || 0,
+        pressure: data.lotData?.pressure || 0,
+        rain: data.lotData?.rain || 0,
         sunExposure: data.lotData?.sunExposure || 0,
+        ventilation: data.lotData?.ventilation || '',
+        weight: data.lotData?.weight || 0,
+        purchasePrice: data.lotData?.purchasePrice || 0,
+        salePrice: data.lotData?.salePrice || 0,
+        transportCost: data.lotData?.transportCost || 0,
+        margin: data.lotData?.margin || 0,
+        marginPercent: data.lotData?.marginPercent || 0,
+        automaticDecision: data.lotData?.automaticDecision || '',
         analysis: data.analysis,
-        aiReport: data.aiReport,
+        detailedReport: data.detailedReport || '',
+        ollamaReport: data.aiReport || {},
         analyzedAt: new Date().toISOString()
       };
       
       setRealTimeLots(prev => [newLot, ...prev]);
       
       // Mettre à jour les statistiques
-      if (data.analysis?.decision === 'Lot Sain') {
-        setStats(prev => ({ ...prev, sains: prev.sains + 1, total: prev.total + 1 }));
-      } else if (data.analysis?.decision === 'Lot Endommagé') {
-        setStats(prev => ({ ...prev, endommages: prev.endommages + 1, total: prev.total + 1 }));
+      if (data.analysis?.decision === 'SAIN') {
+        setStats(prev => ({ ...prev, SAIN: prev.SAIN + 1, total: prev.total + 1 }));
+      } else if (data.analysis?.decision === 'ENDOMMAGÉ') {
+        setStats(prev => ({ ...prev, ENDOMMAGÉ: prev.ENDOMMAGÉ + 1, total: prev.total + 1 }));
       }
     });
 
@@ -286,9 +316,155 @@ const LotAnalysis: React.FC = () => {
     setAnalysisProgress(null);
   };
 
-  const handleViewLot = (lot: Lot) => {
-    setSelectedLot(lot);
-    setShowReportModal(true);
+  /**
+   * Fonction pour afficher le rapport détaillé
+   */
+  const handleViewDetailedReport = async (lot: Lot) => {
+    try {
+      setSelectedLot(lot);
+      
+      // Si le lot a déjà un rapport détaillé dans les données, l'utiliser directement
+      if (lot.detailedReport) {
+        setDetailedReport(lot.detailedReport);
+        setShowReportModal(true);
+        return;
+      }
+      
+      // Sinon, charger depuis l'API
+      setLoading(true);
+      const response = await api.get(`/analysis/lot/${lot._id}/report`);
+      if (response.data.success) {
+        setDetailedReport(response.data.data.detailedReport);
+        setShowReportModal(true);
+      }
+    } catch (err) {
+      setError("Erreur lors du chargement du rapport détaillé");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /**
+   * Télécharge le rapport au format PDF avec mise en page professionnelle
+   */
+  const handleDownloadPDF = async (lot: Lot) => {
+    try {
+      setLoading(true);
+      
+      // Utiliser le rapport détaillé stocké
+      const reportContent = lot.detailedReport || 
+                           `Rapport d'analyse - Lot ${lot.lotId}\n\nRapport non disponible`;
+      
+      // Créer un élément temporaire pour le contenu
+      const element = document.createElement('div');
+      element.style.width = '800px';
+      element.style.padding = '40px';
+      element.style.fontFamily = 'Arial, sans-serif';
+      element.style.backgroundColor = 'white';
+      element.style.color = '#333';
+      element.style.lineHeight = '1.6';
+      element.style.position = 'absolute';
+      element.style.left = '-9999px';
+      
+      // Formater le contenu avec une mise en page professionnelle
+      const lines = reportContent.split('\n');
+      let formattedContent = '';
+      
+      lines.forEach(line => {
+        if (line.includes('📄 Rapport')) {
+          formattedContent += `<h1 style="color: #2c3e50; border-bottom: 3px solid #FFD700; padding-bottom: 10px;">${line}</h1>`;
+        } else if (line.includes('Catégorie :')) {
+          formattedContent += `<p style="font-size: 14px; margin: 5px 0;"><strong>${line}</strong></p>`;
+        } else if (line.includes('Décision automatique :')) {
+          const isSain = line.includes('SAIN');
+          const color = isSain ? '#27ae60' : '#e74c3c';
+          formattedContent += `<p style="font-size: 16px; font-weight: bold; color: ${color};">${line}</p>`;
+        } else if (line.includes('━━━━')) {
+          formattedContent += `<hr style="border: 1px solid #FFD700; margin: 15px 0;">`;
+        } else if (line.includes('📋 Informations') || line.includes('🔍 Vérification') || line.includes('📌 Conclusion')) {
+          formattedContent += `<h2 style="color: #2c3e50; margin-top: 20px; border-left: 5px solid #FFD700; padding-left: 10px;">${line}</h2>`;
+        } else if (line.includes('lot_id :') || line.includes('category :') || line.includes('mode_transport :')) {
+          formattedContent += `<p style="margin: 5px 0; font-family: monospace;">${line}</p>`;
+        } else if (line.includes('✅') || line.includes('Conforme')) {
+          formattedContent += `<p style="color: #27ae60; margin: 3px 0;">${line}</p>`;
+        } else if (line.includes('❌') || line.includes('Non conforme')) {
+          formattedContent += `<p style="color: #e74c3c; margin: 3px 0;">${line}</p>`;
+        } else if (line.includes('⚠️')) {
+          formattedContent += `<p style="color: #f39c12; font-weight: bold; margin: 3px 0;">${line}</p>`;
+        } else if (line.trim() === '') {
+          formattedContent += `<br>`;
+        } else {
+          formattedContent += `<p style="margin: 3px 0;">${line}</p>`;
+        }
+      });
+      
+      element.innerHTML = `
+        <div style="max-width: 800px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 5px 20px rgba(0,0,0,0.1);">
+          <div style="background: #2c3e50; color: white; padding: 20px; border-radius: 10px 10px 0 0; margin-bottom: 20px;">
+            <h1 style="margin: 0; color: #FFD700;">EXPORTCHAIN</h1>
+            <p style="margin: 5px 0 0; color: #ecf0f1;">Rapport d'analyse de lot</p>
+          </div>
+          ${formattedContent}
+          <div style="margin-top: 30px; padding-top: 20px; border-top: 2px solid #FFD700; text-align: center; color: #7f8c8d; font-size: 12px;">
+            <p>Document généré par ExportChain AI - ${new Date().toLocaleDateString('fr-FR')}</p>
+          </div>
+        </div>
+      `;
+      
+      document.body.appendChild(element);
+      
+      // Convertir en canvas puis en PDF
+      const canvas = await html2canvas(element, {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        logging: false,
+        allowTaint: false,
+        useCORS: true
+      });
+      
+      document.body.removeChild(element);
+      
+      const imgData = canvas.toDataURL('image/png');
+      
+      // Créer le PDF avec jsPDF
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'px',
+        format: [canvas.width / 2, canvas.height / 2] // Ajuster la taille
+      });
+      
+      pdf.addImage(imgData, 'PNG', 0, 0, canvas.width / 2, canvas.height / 2);
+      
+      // Télécharger le PDF
+      pdf.save(`rapport-${lot.lotId}-${new Date().toISOString().split('T')[0]}.pdf`);
+      
+      setSuccess('PDF téléchargé avec succès');
+      setTimeout(() => setSuccess(''), 3000);
+      
+    } catch (err: any) {
+      console.error('Erreur génération PDF:', err);
+      setError(err.message || 'Erreur lors de la génération du PDF');
+      
+      // Fallback: télécharger en texte si erreur
+      try {
+        const reportContent = lot.detailedReport || 
+                             `Rapport d'analyse - Lot ${lot.lotId}\n\nRapport non disponible`;
+        const element = document.createElement('a');
+        const file = new Blob([reportContent], {type: 'text/plain'});
+        element.href = URL.createObjectURL(file);
+        element.download = `rapport-${lot.lotId}-${new Date().toISOString().split('T')[0]}.txt`;
+        document.body.appendChild(element);
+        element.click();
+        document.body.removeChild(element);
+        window.URL.revokeObjectURL(element.href);
+        setSuccess('PDF indisponible, téléchargement au format texte effectué');
+        setTimeout(() => setSuccess(''), 3000);
+      } catch (fallbackErr) {
+        setError('Erreur lors du téléchargement');
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handlePublishLot = async (lotId: string, isCurrentlyPublic: boolean) => {
@@ -320,6 +496,7 @@ const LotAnalysis: React.FC = () => {
 
   // ==================== UTILITAIRES ====================
   const formatDate = (dateString: string) => {
+    if (!dateString) return '';
     return new Date(dateString).toLocaleDateString('fr-FR', {
       day: '2-digit',
       month: '2-digit',
@@ -333,6 +510,10 @@ const LotAnalysis: React.FC = () => {
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KB';
     return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  };
+
+  const formatNumber = (num: number) => {
+    return num?.toLocaleString('fr-FR') || '0';
   };
 
   // Filtrer et paginer les fichiers
@@ -383,14 +564,14 @@ const LotAnalysis: React.FC = () => {
               <CheckCircle size={20} />
               <div>
                 <span className="stat-label">Lots sains</span>
-                <span className="stat-value">{stats.sains}</span>
+                <span className="stat-value">{stats.SAIN}</span>
               </div>
             </div>
             <div className="stat-card endommage">
               <AlertCircle size={20} />
               <div>
                 <span className="stat-label">Endommagés</span>
-                <span className="stat-value">{stats.endommages}</span>
+                <span className="stat-value">{stats.ENDOMMAGÉ}</span>
               </div>
             </div>
           </div>
@@ -446,7 +627,7 @@ const LotAnalysis: React.FC = () => {
       )}
 
       {/* Contenu principal */}
-      {loading && !selectedFile ? (
+      {loading && !selectedFile && !lots.length ? (
         <div className="loading-spinner">
           <Loader size={40} className="spin" />
           <p>Chargement...</p>
@@ -456,63 +637,70 @@ const LotAnalysis: React.FC = () => {
           {!selectedFile ? (
             /* Liste des fichiers CSV */
             <div className="files-list">
-              {currentFiles.map(file => (
-                <div key={file._id} className="file-card">
-                  <div className="file-icon">
-                    <FileSpreadsheet size={32} />
-                  </div>
-                  <div className="file-info">
-                    <h3>{file.originalName}</h3>
-                    <div className="file-meta">
-                      <span className="file-size">{formatFileSize(file.size)}</span>
-                      <span className="file-rows">{file.rowCount} lignes</span>
-                      <span className="file-date">{formatDate(file.createdAt)}</span>
+              {currentFiles.length > 0 ? (
+                currentFiles.map(file => (
+                  <div key={file._id} className="file-card">
+                    <div className="file-icon">
+                      <FileSpreadsheet size={32} />
                     </div>
-                    {file.analyzedAt && (
-                      <div className="file-analysis">
-                        <span className="analyzed-badge">
-                          <CheckCircle size={14} />
-                          Analysé le {formatDate(file.analyzedAt)}
-                        </span>
-                        <span className="lot-count">{file.lotCount || 0} lots</span>
+                    <div className="file-info">
+                      <h3>{file.originalName}</h3>
+                      <div className="file-meta">
+                        <span className="file-size">{formatFileSize(file.size)}</span>
+                        <span className="file-rows">{file.rowCount} lignes</span>
+                        <span className="file-date">{formatDate(file.createdAt)}</span>
                       </div>
-                    )}
-                  </div>
-                  <div className="file-actions">
-                    <button 
-                      className="action-btn view"
-                      onClick={() => handleViewFileLots(file)}
-                      title="Voir les lots"
-                    >
-                      <Eye size={16} />
-                      <span>Voir lots</span>
-                    </button>
-                    <button 
-                      className={`action-btn analyze ${file.analyzedAt ? 'reanalyze' : ''}`}
-                      onClick={() => handleAnalyzeFile(file, !!file.analyzedAt)}
-                      disabled={analyzing}
-                      title={file.analyzedAt ? "Réanalyser (supprime les anciens résultats)" : "Lancer l'analyse IA"}
-                    >
-                      {analyzing && selectedFile?._id === file._id ? (
-                        <>
-                          <Loader size={16} className="spin" />
-                          <span>Analyse...</span>
-                        </>
-                      ) : file.analyzedAt ? (
-                        <>
-                          <RefreshCw size={16} />
-                          <span>Réanalyser</span>
-                        </>
-                      ) : (
-                        <>
-                          <Brain size={16} />
-                          <span>Analyser</span>
-                        </>
+                      {file.analyzedAt && (
+                        <div className="file-analysis">
+                          <span className="analyzed-badge">
+                            <CheckCircle size={14} />
+                            Analysé le {formatDate(file.analyzedAt)}
+                          </span>
+                          <span className="lot-count">{file.lotCount || 0} lots</span>
+                        </div>
                       )}
-                    </button>
+                    </div>
+                    <div className="file-actions">
+                      <button 
+                        className="action-btn view"
+                        onClick={() => handleViewFileLots(file)}
+                        title="Voir les lots"
+                      >
+                        <Eye size={16} />
+                        <span>Voir lots</span>
+                      </button>
+                      <button 
+                        className={`action-btn analyze ${file.analyzedAt ? 'reanalyze' : ''}`}
+                        onClick={() => handleAnalyzeFile(file, !!file.analyzedAt)}
+                        disabled={analyzing}
+                        title={file.analyzedAt ? "Réanalyser (supprime les anciens résultats)" : "Lancer l'analyse IA"}
+                      >
+                        {analyzing && selectedFile?._id === file._id ? (
+                          <>
+                            <Loader size={16} className="spin" />
+                            <span>Analyse...</span>
+                          </>
+                        ) : file.analyzedAt ? (
+                          <>
+                            <RefreshCw size={16} />
+                            <span>Réanalyser</span>
+                          </>
+                        ) : (
+                          <>
+                            <Brain size={16} />
+                            <span>Analyser</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
+                ))
+              ) : (
+                <div className="no-files">
+                  <FileSpreadsheet size={48} />
+                  <p>Aucun fichier trouvé</p>
                 </div>
-              ))}
+              )}
 
               {/* Pagination */}
               {totalPages > 1 && (
@@ -542,8 +730,8 @@ const LotAnalysis: React.FC = () => {
                 <h2>{selectedFile.originalName}</h2>
                 <div className="file-stats">
                   <span>Total lots: {displayLots.length}</span>
-                  <span className="sain">Sains: {displayLots.filter(l => l.analysis?.decision === "Lot Sain").length}</span>
-                  <span className="endommage">Endommagés: {displayLots.filter(l => l.analysis?.decision === "Lot Endommagé").length}</span>
+                  <span className="sain">Sains: {displayLots.filter(l => l.analysis?.decision === "SAIN").length}</span>
+                  <span className="endommage">Endommagés: {displayLots.filter(l => l.analysis?.decision === "ENDOMMAGÉ").length}</span>
                 </div>
               </div>
 
@@ -551,7 +739,7 @@ const LotAnalysis: React.FC = () => {
                 {displayLots.map(lot => (
                   <div 
                     key={lot._id} 
-                    className={`lot-card ${lot.analysis?.decision === "Lot Sain" ? 'sain' : 'endommage'} 
+                    className={`lot-card ${lot.analysis?.decision === "SAIN" ? 'sain' : 'endommage'} 
                       ${lot._id.startsWith('temp-') ? 'new-lot' : ''}`}
                   >
                     {lot._id.startsWith('temp-') && (
@@ -562,49 +750,55 @@ const LotAnalysis: React.FC = () => {
                     )}
                     
                     <div className="lot-header">
-                      <h4>{lot.lotId || 'Lot sans ID'}</h4>
-                      <span className={`decision-badge ${lot.analysis?.decision === "Lot Sain" ? 'sain' : 'endommage'}`}>
-                        {lot.analysis?.decision === "Lot Sain" ? '✅ Sain' : '❌ Endommagé'}
+                      <h4 title={lot.lotId}>{lot.lotId?.length > 15 ? lot.lotId.substring(0, 15) + '...' : lot.lotId || 'Lot sans ID'}</h4>
+                      <span className={`decision-badge ${lot.analysis?.decision === "SAIN" ? 'sain' : 'endommage'}`}>
+                        {lot.analysis?.decision === "SAIN" ? '✅ SAIN' : '❌ ENDOMMAGÉ'}
                       </span>
                     </div>
                     
+                    {/* Paramètres du lot */}
                     <div className="lot-params">
                       <div className="param">
                         <span>🌡️ Temp:</span>
-                        <strong>{lot.temperature ? lot.temperature.toFixed(2) : '0'}°C</strong>
+                        <strong title={`Min: ${lot.temperatureMin}°C, Max: ${lot.temperatureMax}°C`}>
+                          {lot.temperatureMin?.toFixed(1) || 0} - {lot.temperatureMax?.toFixed(1) || 0}°C
+                        </strong>
                       </div>
                       <div className="param">
                         <span>💧 Humidité:</span>
-                        <strong>{lot.humidity || 0}%</strong>
-                      </div>
-                      <div className="param">
-                        <span>🌧️ Pluie:</span>
-                        <strong>{lot.rain || 0} mm</strong>
+                        <strong>{lot.humidityMin?.toFixed(0) || 0} - {lot.humidityMax?.toFixed(0) || 0}%</strong>
                       </div>
                       <div className="param">
                         <span>📊 Pression:</span>
-                        <strong>{lot.pressure || 0} hPa</strong>
+                        <strong>{lot.pressure?.toFixed(0) || 0} hPa</strong>
                       </div>
                       <div className="param">
                         <span>⏱️ Durée:</span>
                         <strong>{lot.duration || 0} j</strong>
                       </div>
+                      <div className="param">
+                        <span>🚛 Choc:</span>
+                        <strong>{lot.shock?.toFixed(2) || 0}</strong>
+                      </div>
                     </div>
                     
                     {lot.analysis?.issues.length > 0 && (
                       <div className="lot-issues">
-                        <small>⚠️ {lot.analysis.issues.length} problème(s)</small>
+                        <AlertTriangle size={12} />
+                        <small>{lot.analysis.issues.length} problème(s)</small>
                       </div>
                     )}
                     
+                    {/* Actions du lot */}
                     <div className="lot-actions">
                       <button 
                         className="view-report-btn"
-                        onClick={() => handleViewLot(lot)}
+                        onClick={() => handleViewDetailedReport(lot)}
                       >
+                        <Eye size={14} />
                         Voir le rapport
                       </button>
-                      
+
                       {/* Bouton de publication (visible uniquement pour les responsables) */}
                       {hasRole(['responsable']) && (
                         <button 
@@ -658,84 +852,74 @@ const LotAnalysis: React.FC = () => {
             </div>
 
             <div className="report-content">
-              {/* Décision et résumé */}
-              <div className={`decision-header ${selectedLot.analysis?.decision === "Lot Sain" ? 'sain' : 'endommage'}`}>
-                <h3>{selectedLot.analysis?.decision}</h3>
-                <p>Niveau de risque : <strong>{selectedLot.analysis?.riskLevel || selectedLot.aiReport?.niveau_risque}</strong></p>
-              </div>
+              {/* Afficher le rapport détaillé formaté */}
+              {detailedReport ? (
+                <pre className="detailed-report">{detailedReport}</pre>
+              ) : (
+                <>
+                  {/* Décision et résumé */}
+                  <div className={`decision-header ${selectedLot.analysis?.decision === "SAIN" ? 'sain' : 'endommage'}`}>
+                    <h3>{selectedLot.analysis?.decision}</h3>
+                    <p>Niveau de risque : <strong>{selectedLot.analysis?.riskLevel}</strong></p>
+                  </div>
 
-              {/* Résumé IA */}
-              {selectedLot.aiReport?.resume && (
-                <div className="report-section">
-                  <h4>📋 Résumé</h4>
-                  <p>{selectedLot.aiReport.resume}</p>
-                </div>
-              )}
-
-              {/* Détails par paramètre */}
-              <div className="report-section">
-                <h4>🔍 Analyse détaillée</h4>
-                <div className="details-grid">
-                  {selectedLot.aiReport?.details ? (
-                    <>
-                      <div className="detail-item">
-                        <label>🌡️ Température</label>
-                        <p>{selectedLot.aiReport.details.temperature}</p>
-                      </div>
-                      <div className="detail-item">
-                        <label>💧 Humidité</label>
-                        <p>{selectedLot.aiReport.details.humidite}</p>
-                      </div>
-                      <div className="detail-item">
-                        <label>🌧️ Pluie</label>
-                        <p>{selectedLot.aiReport.details.pluie}</p>
-                      </div>
-                      <div className="detail-item">
-                        <label>📊 Pression</label>
-                        <p>{selectedLot.aiReport.details.pression}</p>
-                      </div>
-                      <div className="detail-item">
-                        <label>⏱️ Durée</label>
-                        <p>{selectedLot.aiReport.details.duree}</p>
-                      </div>
-                      <div className="detail-item">
-                        <label>🚛 Choc</label>
-                        <p>{selectedLot.aiReport.details.choc}</p>
-                      </div>
-                      <div className="detail-item">
-                        <label>☀️ Soleil</label>
-                        <p>{selectedLot.aiReport.details.soleil}</p>
-                      </div>
-                    </>
-                  ) : (
-                    selectedLot.analysis?.issues.map((issue, index) => (
-                      <div key={index} className="issue-item">
-                        ⚠️ {issue}
-                      </div>
-                    ))
+                  {/* Problèmes détectés */}
+                  {selectedLot.analysis?.issues.length > 0 && (
+                    <div className="report-section">
+                      <h4>⚠️ Problèmes détectés</h4>
+                      <ul className="issues-list">
+                        {selectedLot.analysis.issues.map((issue, index) => (
+                          <li key={index}>{issue}</li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
-                </div>
-              </div>
 
-              {/* Recommandations */}
-              {selectedLot.aiReport?.recommandations && selectedLot.aiReport.recommandations.length > 0 && (
-                <div className="report-section">
-                  <h4>💡 Recommandations</h4>
-                  <ul className="recommandations-list">
-                    {selectedLot.aiReport.recommandations.map((rec, index) => (
-                      <li key={index}>{rec}</li>
-                    ))}
-                  </ul>
-                </div>
+                  {/* Informations générales */}
+                  <div className="report-section">
+                    <h4>📋 Informations générales</h4>
+                    <div className="info-grid">
+                      <div><strong>Catégorie:</strong> {selectedLot.category || 'N/A'}</div>
+                      <div><strong>Origine:</strong> {selectedLot.originRegion || 'N/A'}</div>
+                      <div><strong>Destination:</strong> {selectedLot.destinationRegion || 'N/A'}</div>
+                      <div><strong>Transport:</strong> {selectedLot.transportMode || 'N/A'}</div>
+                      <div><strong>Distance:</strong> {formatNumber(selectedLot.distance)} km</div>
+                      <div><strong>Poids:</strong> {formatNumber(selectedLot.weight)} kg</div>
+                    </div>
+                  </div>
+
+                  {/* Détails des paramètres */}
+                  <div className="report-section">
+                    <h4>🔍 Paramètres mesurés</h4>
+                    <div className="params-grid">
+                      <div className={`param-item ${selectedLot.analysis?.details?.temperatureMin === 'non_conforme' ? 'non-conforme' : ''}`}>
+                        <span>🌡️ Temp min:</span> {selectedLot.temperatureMin}°C
+                      </div>
+                      <div className={`param-item ${selectedLot.analysis?.details?.temperatureMax === 'non_conforme' ? 'non-conforme' : ''}`}>
+                        <span>🌡️ Temp max:</span> {selectedLot.temperatureMax}°C
+                      </div>
+                      <div className={`param-item ${selectedLot.analysis?.details?.humidityMin === 'non_conforme' ? 'non-conforme' : ''}`}>
+                        <span>💧 Hum min:</span> {selectedLot.humidityMin}%
+                      </div>
+                      <div className={`param-item ${selectedLot.analysis?.details?.humidityMax === 'non_conforme' ? 'non-conforme' : ''}`}>
+                        <span>💧 Hum max:</span> {selectedLot.humidityMax}%
+                      </div>
+                      <div className={`param-item ${selectedLot.analysis?.details?.pressure === 'non_conforme' ? 'non-conforme' : ''}`}>
+                        <span>📊 Pression:</span> {selectedLot.pressure} hPa
+                      </div>
+                      <div className={`param-item ${selectedLot.analysis?.details?.rain === 'non_conforme' ? 'non-conforme' : ''}`}>
+                        <span>🌧️ Pluie:</span> {selectedLot.rain} mm
+                      </div>
+                      <div className={`param-item ${selectedLot.analysis?.details?.shock === 'non_conforme' ? 'non-conforme' : ''}`}>
+                        <span>🚛 Choc:</span> {selectedLot.shock}
+                      </div>
+                      <div className={`param-item ${selectedLot.analysis?.details?.sunExposure === 'non_conforme' ? 'non-conforme' : ''}`}>
+                        <span>☀️ Soleil:</span> {selectedLot.sunExposure} min
+                      </div>
+                    </div>
+                  </div>
+                </>
               )}
-
-              {/* Conclusion */}
-              <div className="report-section conclusion">
-                <h4>📌 Conclusion</h4>
-                <p className={selectedLot.analysis?.decision === "Lot Sain" ? 'text-sain' : 'text-endommage'}>
-                  {selectedLot.aiReport?.conclusion || selectedLot.analysis?.decision}
-                </p>
-              </div>
 
               {/* Date d'analyse et publication */}
               <div className="report-footer">
@@ -756,8 +940,8 @@ const LotAnalysis: React.FC = () => {
                 Fermer
               </button>
               <button 
-                className="save-btn"
-                onClick={() => window.print()}
+                className="download-pdf-btn"
+                onClick={() => handleDownloadPDF(selectedLot)}
               >
                 <Download size={16} />
                 Télécharger PDF

@@ -6,9 +6,7 @@ class CSVService {
   private CACHE_DURATION = 5 * 60 * 1000;
 
   /**
-   * Récupérer les fichiers CSV de l'utilisateur connecté
-   * Pour responsable : ses propres fichiers
-   * Pour admin : cette méthode ne sera pas utilisée (on utilisera getAllFiles à la place)
+   * Récupérer tous les fichiers CSV
    */
   async getUserFiles(): Promise<CSVFileSummary[]> {
     try {
@@ -20,7 +18,7 @@ class CSVService {
   }
 
   /**
-   * Récupérer TOUS les fichiers CSV (pour admin uniquement)
+   * Récupérer les fichiers CSV de tous les utilisateurs (admin uniquement)
    */
   async getAllFiles(): Promise<CSVFileSummary[]> {
     try {
@@ -70,7 +68,8 @@ class CSVService {
   async uploadFile(file: File, onProgress?: (progress: number) => void): Promise<any> {
     try {
       const formData = new FormData();
-      formData.append('csvFile', file);
+      // IMPORTANT: Le nom du champ doit correspondre à celui attendu par Multer côté backend
+      formData.append('file', file);  // Changé de 'csvFile' à 'file'
 
       const response = await api.post('/csv/upload', formData, {
         headers: {
@@ -114,7 +113,7 @@ class CSVService {
   }
 
   /**
-   * Supprimer un fichier (uniquement pour responsable)
+   * Supprimer un fichier
    */
   async deleteFile(id: string): Promise<void> {
     try {
@@ -126,7 +125,7 @@ class CSVService {
   }
 
   /**
-   * Ajouter une ligne à un fichier CSV (uniquement pour responsable)
+   * Ajouter une ligne à un fichier CSV
    */
   async addRow(id: string, rowData: any): Promise<any> {
     try {
@@ -138,7 +137,7 @@ class CSVService {
   }
 
   /**
-   * Modifier une ligne (uniquement pour responsable)
+   * Modifier une ligne
    */
   async updateRow(id: string, rowIndex: number, rowData: any): Promise<any> {
     try {
@@ -150,7 +149,7 @@ class CSVService {
   }
 
   /**
-   * Supprimer une ligne (uniquement pour responsable)
+   * Supprimer une ligne
    */
   async deleteRow(id: string, rowIndex: number): Promise<any> {
     try {
@@ -159,13 +158,6 @@ class CSVService {
     } catch (error: any) {
       throw new Error(error.response?.data?.message || 'Erreur lors de la suppression');
     }
-  }
-
-  /**
-   * Vider le cache
-   */
-  clearCache(): void {
-    this.cache.clear();
   }
 }
 
