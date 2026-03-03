@@ -1,6 +1,6 @@
-import React, { createContext, useState, useContext, useEffect, ReactNode } from 'react';
-import authService from '../services/authService';
-import socketService from '../services/socketService';
+import React, { createContext, useState, useContext, useEffect, ReactNode, useRef } from 'react';
+import authService from '../services/authService'; // CORRIGÉ : import par défaut
+import  socketService  from '../services/socketService';
 import { User, UpdateProfileData, ChangePasswordData } from '../types/auth.types';
 
 interface AuthContextType {
@@ -15,6 +15,9 @@ interface AuthContextType {
   refreshUser: () => Promise<void>;
   isAuthenticated: boolean;
   hasRole: (roles: string[]) => boolean;
+  isAdmin: boolean;
+  isResponsable: boolean;
+  isClient: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -34,31 +37,48 @@ interface AuthProviderProps {
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const socketInitialized = useRef(false);
+
+  // ==================== RÔLES UTILISATEURS ====================
+  const ROLES = {
+    ADMIN: 'admin',
+    RESPONSABLE: 'responsable',
+    CLIENT: 'client'
+  } as const;
 
   // ==================== INITIALISATION ====================
   useEffect(() => {
     const initAuth = async () => {
       try {
         console.log('🔄 Initialisation de l\'authentification...');
-        const currentUser = authService.getCurrentUser();
-        const token = authService.getToken();
         
-        if (currentUser && token) {
-          console.log('✅ Utilisateur trouvé dans localStorage:', currentUser.email);
-          setUser(currentUser);
+        const token = localStorage.getItem('token');
+        const userData = localStorage.getItem('user');
+        
+        if (token && userData) {
+          const parsedUser = JSON.parse(userData);
+          console.log('✅ Utilisateur trouvé dans localStorage:', parsedUser.email);
+          setUser(parsedUser);
           
-          // Connecter WebSocket
-          try {
-            socketService.connect(token, currentUser._id, currentUser.role);
-            console.log('✅ WebSocket connecté pour:', currentUser.email);
-          } catch (socketError) {
-            console.error('❌ Erreur connexion WebSocket:', socketError);
+          if (!socketInitialized.current && token) {
+            socketInitialized.current = true;
+            
+            setTimeout(() => {
+              try {
+                socketService.connect(token, parsedUser._id || parsedUser.id, parsedUser.role);
+                console.log('✅ WebSocket connecté pour:', parsedUser.email);
+              } catch (socketError) {
+                console.error('❌ Erreur connexion WebSocket:', socketError);
+              }
+            }, 500);
           }
         } else {
           console.log('ℹ️ Aucun utilisateur connecté');
         }
       } catch (error) {
         console.error('❌ Erreur initialisation:', error);
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
       } finally {
         setLoading(false);
       }
@@ -66,18 +86,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     initAuth();
 
-    // Nettoyage à la déconnexion
     return () => {
       console.log('🛑 Nettoyage de la connexion WebSocket');
       socketService.disconnect();
+      socketInitialized.current = false;
     };
   }, []);
 
   // ==================== AUTHENTIFICATION ====================
 
-  /**
-   * Connecter un utilisateur
-   */
   const login = async (email: string, password: string): Promise<void> => {
     try {
       setLoading(true);
@@ -86,18 +103,26 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       const response = await authService.login({ email, password });
       
       if (response.success && response.user && response.token) {
-        setUser(response.user);
-        console.log(`✅ Connexion réussie pour: ${email}`);
+        localStorage.setItem('token', response.token);
+        localStorage.setItem('user', JSON.stringify(response.user));
         
-        // Connecter WebSocket après login
+        setUser(response.user);
+        console.log(`✅ Connexion réussie pour: ${email} (rôle: ${response.user.role})`);
+        
+        socketInitialized.current = true;
+        
         try {
-          socketService.connect(response.token, response.user._id, response.user.role);
+          socketService.connect(
+            response.token, 
+            response.user._id || response.user.id, 
+            response.user.role
+          );
           console.log('✅ WebSocket connecté après login');
         } catch (socketError) {
           console.error('❌ Erreur connexion WebSocket après login:', socketError);
         }
       } else {
-        throw new Error('Réponse invalide du serveur');
+        throw new Error(response.message || 'Réponse invalide du serveur');
       }
     } catch (error) {
       console.error('❌ Erreur login:', error);
@@ -107,9 +132,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  /**
-   * Inscrire un nouvel utilisateur
-   */
   const register = async (userData: any): Promise<void> => {
     try {
       setLoading(true);
@@ -122,6 +144,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }
       
       console.log(`✅ Inscription réussie pour: ${userData.email}`);
+      
+      if (response.token && response.user) {
+        localStorage.setItem('token', response.token);
+        localStorage.setItem('user', JSON.stringify(response.user));
+        setUser(response.user);
+        
+        socketInitialized.current = true;
+        socketService.connect(response.token, response.user._id || response.user.id, response.user.role);
+        console.log('✅ WebSocket connecté après inscription');
+      }
     } catch (error) {
       console.error('❌ Erreur register:', error);
       throw error;
@@ -130,36 +162,31 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  /**
-   * Déconnecter l'utilisateur
-   */
   const logout = (): void => {
     try {
       console.log('🔓 Déconnexion de:', user?.email);
       
-      // Déconnecter WebSocket d'abord
       socketService.disconnect();
+      socketInitialized.current = false;
       console.log('✅ WebSocket déconnecté');
       
-      // Puis déconnecter l'utilisateur
-      authService.logout();
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
       setUser(null);
       
       console.log('✅ Déconnexion réussie');
     } catch (error) {
       console.error('❌ Erreur logout:', error);
-      // Même en cas d'erreur, on nettoie le state
       socketService.disconnect();
-      authService.logout();
+      socketInitialized.current = false;
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
       setUser(null);
     }
   };
 
   // ==================== GESTION DU PROFIL ====================
 
-  /**
-   * Mettre à jour le profil de l'utilisateur
-   */
   const updateProfile = async (data: UpdateProfileData): Promise<User> => {
     try {
       setLoading(true);
@@ -169,13 +196,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       if (updatedUser) {
         setUser(updatedUser);
+        localStorage.setItem('user', JSON.stringify(updatedUser));
         console.log('✅ Profil mis à jour avec succès');
-        
-        // Mettre à jour les infos dans localStorage
-        const currentUser = authService.getCurrentUser();
-        if (currentUser) {
-          localStorage.setItem('user', JSON.stringify(updatedUser));
-        }
       }
       
       return updatedUser;
@@ -187,9 +209,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  /**
-   * Changer le mot de passe
-   */
   const changePassword = async (data: ChangePasswordData): Promise<void> => {
     try {
       setLoading(true);
@@ -206,9 +225,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  /**
-   * Supprimer le compte utilisateur
-   */
   const deleteAccount = async (): Promise<void> => {
     try {
       setLoading(true);
@@ -216,11 +232,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       await authService.deleteAccount();
       
-      // Déconnecter WebSocket
       socketService.disconnect();
+      socketInitialized.current = false;
       console.log('✅ WebSocket déconnecté');
       
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
       setUser(null);
+      
       console.log('✅ Compte supprimé avec succès');
     } catch (error) {
       console.error('❌ Erreur deleteAccount:', error);
@@ -230,16 +249,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  /**
-   * Rafraîchir les données utilisateur
-   */
   const refreshUser = async (): Promise<void> => {
     try {
       console.log('🔄 Rafraîchissement des données utilisateur...');
-      const currentUser = authService.getCurrentUser();
       
-      if (currentUser) {
-        setUser(currentUser);
+      const refreshedUser = await authService.refreshUserData();
+      
+      if (refreshedUser) {
+        setUser(refreshedUser);
+        localStorage.setItem('user', JSON.stringify(refreshedUser));
         console.log('✅ Données utilisateur rafraîchies');
       }
     } catch (error) {
@@ -249,20 +267,41 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   // ==================== UTILITAIRES ====================
 
-  /**
-   * Vérifier si l'utilisateur a un rôle spécifique
-   */
   const hasRole = (roles: string[]): boolean => {
     if (!user) return false;
     return roles.includes(user.role);
   };
 
-  /**
-   * Vérifier si l'utilisateur est authentifié
-   */
+  const isAdmin = (): boolean => {
+    return user?.role === ROLES.ADMIN;
+  };
+
+  const isResponsable = (): boolean => {
+    return user?.role === ROLES.RESPONSABLE;
+  };
+
+  const isClient = (): boolean => {
+    return user?.role === ROLES.CLIENT;
+  };
+
   const isAuthenticated = !!user;
 
-  // Valeur du contexte
+  const getUserFullName = (): string => {
+    if (!user) return '';
+    if (user.nom && user.prenom) {
+      return `${user.prenom} ${user.nom}`;
+    }
+    return user.email || '';
+  };
+
+  const getUserInitials = (): string => {
+    if (!user) return '';
+    if (user.prenom && user.nom) {
+      return `${user.prenom.charAt(0)}${user.nom.charAt(0)}`.toUpperCase();
+    }
+    return user.email?.charAt(0).toUpperCase() || '';
+  };
+
   const value = {
     user,
     loading,
@@ -275,6 +314,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     refreshUser,
     isAuthenticated,
     hasRole,
+    isAdmin: isAdmin(),
+    isResponsable: isResponsable(),
+    isClient: isClient(),
+    getUserFullName,
+    getUserInitials,
+    ROLES
   };
 
   return (
@@ -283,3 +328,5 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     </AuthContext.Provider>
   );
 };
+
+export default AuthContext;

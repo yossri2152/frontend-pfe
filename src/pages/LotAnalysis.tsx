@@ -1,3 +1,5 @@
+// pages/LotAnalysis.tsx
+
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -23,7 +25,10 @@ import {
   Globe,
   Download,
   AlertTriangle,
-  Printer
+  Printer,
+  Thermometer,
+  Droplets,
+  Gauge
 } from 'lucide-react';
 import api from '../services/api';
 import '../styles/LotAnalysis.css';
@@ -87,6 +92,15 @@ interface Lot {
   detailedReport: string;
   ollamaReport: any;
   analyzedAt: string;
+  etat?: string; // Pour compatibilité
+  decision_automatique?: string; // Pour compatibilité
+  temperature_min?: number; // Pour compatibilité
+  temperature_max?: number; // Pour compatibilité
+  humidityMin?: number; // Pour compatibilité
+  humidityMax?: number; // Pour compatibilité
+  pression_hpa?: number; // Pour compatibilité
+  duree_voyage?: number; // Pour compatibilité
+  choc_transport?: number; // Pour compatibilité
 }
 
 interface AnalysisProgress {
@@ -127,9 +141,30 @@ const LotAnalysis: React.FC = () => {
   const [analysisProgress, setAnalysisProgress] = useState<AnalysisProgress | null>(null);
   const [realTimeLots, setRealTimeLots] = useState<Lot[]>([]);
   
+  // Statistiques du fichier sélectionné
+  const [fileStats, setFileStats] = useState({
+    totalLots: 0,
+    sains: 0,
+    endommages: 0
+  });
+  
   const itemsPerPage = 10;
 
   // ==================== CHARGEMENT INITIAL ====================
+ useEffect(() => {
+  // Vérifier la connexion WebSocket
+  const checkConnection = setInterval(() => {
+    const connected = socketService.isConnected();
+    console.log('🔌 État WebSocket:', connected ? 'Connecté' : 'Déconnecté');
+    if (!connected) {
+      console.log('🔄 Tentative de reconnexion...');
+      socketService.connect();
+    }
+  }, 5000);
+
+  return () => clearInterval(checkConnection);
+}, []);
+ 
   useEffect(() => {
     loadCSVFiles();
     loadStats();
@@ -158,7 +193,8 @@ const LotAnalysis: React.FC = () => {
 
     // Nouveau rapport disponible
     socketService.on('analysis:new-report', (data) => {
-      console.log('📡 Nouveau rapport reçu:', data);
+       console.log('📡 NOUVEAU RAPPORT REÇU!', data);
+  console.log('📦 Données complètes:', JSON.stringify(data, null, 2));
       
       // Créer un lot temporaire avec les données reçues
       const newLot: Lot = {
@@ -199,7 +235,22 @@ const LotAnalysis: React.FC = () => {
       
       setRealTimeLots(prev => [newLot, ...prev]);
       
-      // Mettre à jour les statistiques
+      // Mettre à jour les statistiques du fichier
+      if (data.analysis?.decision === 'SAIN') {
+        setFileStats(prev => ({ 
+          ...prev, 
+          sains: prev.sains + 1, 
+          totalLots: prev.totalLots + 1 
+        }));
+      } else if (data.analysis?.decision === 'ENDOMMAGÉ') {
+        setFileStats(prev => ({ 
+          ...prev, 
+          endommages: prev.endommages + 1, 
+          totalLots: prev.totalLots + 1 
+        }));
+      }
+      
+      // Mettre à jour les stats globales
       if (data.analysis?.decision === 'SAIN') {
         setStats(prev => ({ ...prev, SAIN: prev.SAIN + 1, total: prev.total + 1 }));
       } else if (data.analysis?.decision === 'ENDOMMAGÉ') {
@@ -237,7 +288,7 @@ const LotAnalysis: React.FC = () => {
   const loadCSVFiles = async () => {
     try {
       setLoading(true);
-      const response = await api.get('/csv');
+      const response = await api.get('/csv/');
       setCsvFiles(response.data.data || []);
     } catch (err: any) {
       setError(err.message);
@@ -246,22 +297,63 @@ const LotAnalysis: React.FC = () => {
     }
   };
 
-  const loadStats = async () => {
-    try {
-      const response = await api.get('/analysis/stats');
-      setStats(response.data.data);
-    } catch (err: any) {
-      console.error('Erreur chargement stats:', err);
+  // pages/LotAnalysis.tsx - Remplacer la fonction loadStats
+
+const loadStats = async () => {
+  try {
+    console.log('📊 Chargement des statistiques...');
+    const response = await api.get('/analysis/stats');
+    console.log('📊 Stats reçues du backend:', response.data);
+    
+    if (response.data.success && response.data.data) {
+      const statsData = response.data.data;
+      
+      // Adapter les noms des propriétés (backend utilise sains/endommages, frontend utilise SAIN/ENDOMMAGÉ)
+      setStats({
+        total: statsData.total || 0,
+        SAIN: statsData.sains || 0,        // Conversion: sains → SAIN
+        ENDOMMAGÉ: statsData.endommages || 0, // Conversion: endommages → ENDOMMAGÉ
+        ERREUR: statsData.erreurs || 0
+      });
+      
+      console.log('📊 Stats après conversion:', {
+        total: statsData.total,
+        SAIN: statsData.sains,
+        ENDOMMAGÉ: statsData.endommages,
+        ERREUR: statsData.erreurs
+      });
     }
-  };
+  } catch (err: any) {
+    console.error('❌ Erreur chargement stats:', err);
+    setError('Erreur lors du chargement des statistiques');
+  }
+};
 
   const loadLots = async (fileId: string) => {
     try {
       setLoading(true);
       const response = await api.get(`/analysis/lots/file/${fileId}`);
-      setLots(response.data.data || []);
+      const lotsData = response.data.data || [];
+      setLots(lotsData);
+      
+      // Calculer les statistiques pour ce fichier
+      const sains = lotsData.filter((lot: Lot) => 
+        lot.analysis?.decision === 'SAIN' || lot.etat === 'sain' || lot.decision_automatique === 'Sain'
+      ).length;
+      
+      const endommages = lotsData.filter((lot: Lot) => 
+        lot.analysis?.decision === 'ENDOMMAGÉ' || lot.etat === 'endommagé' || lot.decision_automatique === 'Endommagé'
+      ).length;
+      
+      setFileStats({
+        totalLots: lotsData.length,
+        sains,
+        endommages
+      });
+      
     } catch (err: any) {
-      setError(err.message);
+      console.error('Erreur chargement lots:', err);
+      setError(err.message || 'Erreur lors du chargement des lots');
     } finally {
       setLoading(false);
     }
@@ -282,6 +374,7 @@ const LotAnalysis: React.FC = () => {
       setError('');
       setSelectedFile(file);
       setRealTimeLots([]);
+      setFileStats({ totalLots: 0, sains: 0, endommages: 0 });
       
       const response = await api.post(`/analysis/csv/${file._id}/analyze`);
       
@@ -314,6 +407,7 @@ const LotAnalysis: React.FC = () => {
     setLots([]);
     setRealTimeLots([]);
     setAnalysisProgress(null);
+    setFileStats({ totalLots: 0, sains: 0, endommages: 0 });
   };
 
   /**
@@ -430,7 +524,7 @@ const LotAnalysis: React.FC = () => {
       const pdf = new jsPDF({
         orientation: 'portrait',
         unit: 'px',
-        format: [canvas.width / 2, canvas.height / 2] // Ajuster la taille
+        format: [canvas.width / 2, canvas.height / 2]
       });
       
       pdf.addImage(imgData, 'PNG', 0, 0, canvas.width / 2, canvas.height / 2);
@@ -728,10 +822,20 @@ const LotAnalysis: React.FC = () => {
             <div className="lots-list">
               <div className="file-header">
                 <h2>{selectedFile.originalName}</h2>
-                <div className="file-stats">
-                  <span>Total lots: {displayLots.length}</span>
-                  <span className="sain">Sains: {displayLots.filter(l => l.analysis?.decision === "SAIN").length}</span>
-                  <span className="endommage">Endommagés: {displayLots.filter(l => l.analysis?.decision === "ENDOMMAGÉ").length}</span>
+                {/* Statistiques du fichier sélectionné */}
+                <div className="file-stats-cards">
+                  <div className="stat-card total">
+                    <span className="stat-label">Total lots</span>
+                    <span className="stat-value">{fileStats.totalLots}</span>
+                  </div>
+                  <div className="stat-card sain">
+                    <span className="stat-label">Lots sains</span>
+                    <span className="stat-value">{fileStats.sains}</span>
+                  </div>
+                  <div className="stat-card endommage">
+                    <span className="stat-label">Lots endommagés</span>
+                    <span className="stat-value">{fileStats.endommages}</span>
+                  </div>
                 </div>
               </div>
 
@@ -739,8 +843,11 @@ const LotAnalysis: React.FC = () => {
                 {displayLots.map(lot => (
                   <div 
                     key={lot._id} 
-                    className={`lot-card ${lot.analysis?.decision === "SAIN" ? 'sain' : 'endommage'} 
-                      ${lot._id.startsWith('temp-') ? 'new-lot' : ''}`}
+                    className={`lot-card ${
+                      lot.analysis?.decision === "SAIN" || lot.etat === 'sain' || lot.decision_automatique === 'Sain' 
+                        ? 'sain' 
+                        : 'endommage'
+                    } ${lot._id.startsWith('temp-') ? 'new-lot' : ''}`}
                   >
                     {lot._id.startsWith('temp-') && (
                       <div className="new-badge">
@@ -751,38 +858,80 @@ const LotAnalysis: React.FC = () => {
                     
                     <div className="lot-header">
                       <h4 title={lot.lotId}>{lot.lotId?.length > 15 ? lot.lotId.substring(0, 15) + '...' : lot.lotId || 'Lot sans ID'}</h4>
-                      <span className={`decision-badge ${lot.analysis?.decision === "SAIN" ? 'sain' : 'endommage'}`}>
-                        {lot.analysis?.decision === "SAIN" ? '✅ SAIN' : '❌ ENDOMMAGÉ'}
+                      <span className={`decision-badge ${
+                        lot.analysis?.decision === "SAIN" || lot.etat === 'sain' || lot.decision_automatique === 'Sain' 
+                          ? 'sain' 
+                          : 'endommage'
+                      }`}>
+                        {lot.analysis?.decision === "SAIN" || lot.etat === 'sain' || lot.decision_automatique === 'Sain' 
+                          ? '✅ SAIN' 
+                          : '❌ ENDOMMAGÉ'}
                       </span>
                     </div>
                     
                     {/* Paramètres du lot */}
-                    <div className="lot-params">
-                      <div className="param">
-                        <span>🌡️ Temp:</span>
-                        <strong title={`Min: ${lot.temperatureMin}°C, Max: ${lot.temperatureMax}°C`}>
-                          {lot.temperatureMin?.toFixed(1) || 0} - {lot.temperatureMax?.toFixed(1) || 0}°C
-                        </strong>
-                      </div>
-                      <div className="param">
-                        <span>💧 Humidité:</span>
-                        <strong>{lot.humidityMin?.toFixed(0) || 0} - {lot.humidityMax?.toFixed(0) || 0}%</strong>
-                      </div>
-                      <div className="param">
-                        <span>📊 Pression:</span>
-                        <strong>{lot.pressure?.toFixed(0) || 0} hPa</strong>
-                      </div>
-                      <div className="param">
-                        <span>⏱️ Durée:</span>
-                        <strong>{lot.duration || 0} j</strong>
-                      </div>
-                      <div className="param">
-                        <span>🚛 Choc:</span>
-                        <strong>{lot.shock?.toFixed(2) || 0}</strong>
-                      </div>
-                    </div>
+                    {/* Paramètres du lot - CORRECTION */}
+<div className="lot-params">
+  <div className="param">
+    <Thermometer size={14} />
+    <span>Temp:</span>
+    <strong>
+      {/* Utiliser les données de l'analyse car elles contiennent les valeurs mesurées */}
+      {lot.analysis?.details?.temperatureMesureeMin?.toFixed(1) || 
+       lot.temperatureMin?.toFixed(1) || 
+       lot.temperature_min?.toFixed(1) || 
+       0} - 
+      {lot.analysis?.details?.temperatureMesureeMax?.toFixed(1) || 
+       lot.temperatureMax?.toFixed(1) || 
+       lot.temperature_max?.toFixed(1) || 
+       0}°C
+    </strong>
+  </div>
+  <div className="param">
+    <Droplets size={14} />
+    <span>Humidité:</span>
+    <strong>
+      {lot.analysis?.details?.humiditeMesureeMin?.toFixed(0) || 
+       lot.humidityMin?.toFixed(0) || 
+       0} - 
+      {lot.analysis?.details?.humiditeMesureeMax?.toFixed(0) || 
+       lot.humidityMax?.toFixed(0) || 
+       0}%
+    </strong>
+  </div>
+  <div className="param">
+    <Gauge size={14} />
+    <span>Pression:</span>
+    <strong>
+      {lot.analysis?.details?.pressionMesuree?.toFixed(0) || 
+       lot.pressure?.toFixed(0) || 
+       lot.pression_hpa?.toFixed(0) || 
+       0} hPa
+    </strong>
+  </div>
+  <div className="param">
+    <Clock size={14} />
+    <span>Durée:</span>
+    <strong>
+      {lot.analysis?.details?.dureeMesuree?.toFixed(0) || 
+       lot.duration || 
+       lot.duree_voyage || 
+       0} j
+    </strong>
+  </div>
+  <div className="param">
+    <Zap size={14} />
+    <span>Choc:</span>
+    <strong>
+      {lot.analysis?.details?.chocMesure?.toFixed(2) || 
+       lot.shock?.toFixed(2) || 
+       lot.choc_transport?.toFixed(2) || 
+       0}
+    </strong>
+  </div>
+</div>
                     
-                    {lot.analysis?.issues.length > 0 && (
+                    {(lot.analysis?.issues?.length > 0) && (
                       <div className="lot-issues">
                         <AlertTriangle size={12} />
                         <small>{lot.analysis.issues.length} problème(s)</small>
@@ -858,13 +1007,17 @@ const LotAnalysis: React.FC = () => {
               ) : (
                 <>
                   {/* Décision et résumé */}
-                  <div className={`decision-header ${selectedLot.analysis?.decision === "SAIN" ? 'sain' : 'endommage'}`}>
-                    <h3>{selectedLot.analysis?.decision}</h3>
-                    <p>Niveau de risque : <strong>{selectedLot.analysis?.riskLevel}</strong></p>
+                  <div className={`decision-header ${
+                    selectedLot.analysis?.decision === "SAIN" || selectedLot.etat === 'sain' 
+                      ? 'sain' 
+                      : 'endommage'
+                  }`}>
+                    <h3>{selectedLot.analysis?.decision || selectedLot.decision_automatique || 'Non déterminé'}</h3>
+                    <p>Niveau de risque : <strong>{selectedLot.analysis?.riskLevel || 'N/A'}</strong></p>
                   </div>
 
                   {/* Problèmes détectés */}
-                  {selectedLot.analysis?.issues.length > 0 && (
+                  {selectedLot.analysis?.issues && selectedLot.analysis.issues.length > 0 && (
                     <div className="report-section">
                       <h4>⚠️ Problèmes détectés</h4>
                       <ul className="issues-list">
@@ -893,28 +1046,34 @@ const LotAnalysis: React.FC = () => {
                     <h4>🔍 Paramètres mesurés</h4>
                     <div className="params-grid">
                       <div className={`param-item ${selectedLot.analysis?.details?.temperatureMin === 'non_conforme' ? 'non-conforme' : ''}`}>
-                        <span>🌡️ Temp min:</span> {selectedLot.temperatureMin}°C
+                        <Thermometer size={14} />
+                        <span>Temp min:</span> {selectedLot.temperatureMin || selectedLot.temperature_min || 0}°C
                       </div>
                       <div className={`param-item ${selectedLot.analysis?.details?.temperatureMax === 'non_conforme' ? 'non-conforme' : ''}`}>
-                        <span>🌡️ Temp max:</span> {selectedLot.temperatureMax}°C
+                        <Thermometer size={14} />
+                        <span>Temp max:</span> {selectedLot.temperatureMax || selectedLot.temperature_max || 0}°C
                       </div>
                       <div className={`param-item ${selectedLot.analysis?.details?.humidityMin === 'non_conforme' ? 'non-conforme' : ''}`}>
-                        <span>💧 Hum min:</span> {selectedLot.humidityMin}%
+                        <Droplets size={14} />
+                        <span>Hum min:</span> {selectedLot.humidityMin || 0}%
                       </div>
                       <div className={`param-item ${selectedLot.analysis?.details?.humidityMax === 'non_conforme' ? 'non-conforme' : ''}`}>
-                        <span>💧 Hum max:</span> {selectedLot.humidityMax}%
+                        <Droplets size={14} />
+                        <span>Hum max:</span> {selectedLot.humidityMax || 0}%
                       </div>
                       <div className={`param-item ${selectedLot.analysis?.details?.pressure === 'non_conforme' ? 'non-conforme' : ''}`}>
-                        <span>📊 Pression:</span> {selectedLot.pressure} hPa
+                        <Gauge size={14} />
+                        <span>Pression:</span> {selectedLot.pressure || selectedLot.pression_hpa || 0} hPa
                       </div>
                       <div className={`param-item ${selectedLot.analysis?.details?.rain === 'non_conforme' ? 'non-conforme' : ''}`}>
-                        <span>🌧️ Pluie:</span> {selectedLot.rain} mm
+                        <span>🌧️ Pluie:</span> {selectedLot.rain || 0} mm
                       </div>
                       <div className={`param-item ${selectedLot.analysis?.details?.shock === 'non_conforme' ? 'non-conforme' : ''}`}>
-                        <span>🚛 Choc:</span> {selectedLot.shock}
+                        <Zap size={14} />
+                        <span>Choc:</span> {selectedLot.shock || selectedLot.choc_transport || 0}
                       </div>
                       <div className={`param-item ${selectedLot.analysis?.details?.sunExposure === 'non_conforme' ? 'non-conforme' : ''}`}>
-                        <span>☀️ Soleil:</span> {selectedLot.sunExposure} min
+                        <span>☀️ Soleil:</span> {selectedLot.sunExposure || 0} min
                       </div>
                     </div>
                   </div>

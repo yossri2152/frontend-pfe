@@ -1,5 +1,8 @@
+// pages/CSVManager.tsx
+
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useDropzone } from 'react-dropzone';
 import { useAuth } from '../contexts/AuthContext';
 import { 
   FileText, 
@@ -18,12 +21,26 @@ import {
   RefreshCw,
   Wifi,
   WifiOff,
-  File as FileIcon
+  File as FileIcon,
+  AlertCircle,
+  CheckCircle
 } from 'lucide-react';
-import csvService from '../services/csvService';
+import csvService, { CSVValidationResult } from '../services/csvService';
 import socketService from '../services/socketService';
 import { CSVFileSummary, CSVFileInfo, CSVDataResponse } from '../types/csv.types';
 import '../styles/CSVManager.css';
+
+// Liste des colonnes requises pour affichage et validation
+const REQUIRED_COLUMNS = [
+  'lot_id', 'category', 'annee', 'trimestre', 'mois', 'qualite_initiale',
+  'national', 'international', 'region_origine', 'region_destination',
+  'mode_transport', 'distance_km', 'duree_voyage', 'temperature_mesuree_min',
+  'temperature_mesuree_max', 'temperature_max', 'temperature_min',
+  'humidityMin', 'humidityMax', 'humidite_%_min', 'humidite_%_max',
+  'choc_transport', 'pression_hpa', 'pluie_mm', 'temps_exposition_soleil_h',
+  'ventilation', 'poids_kg', 'prix_achat_unitaire', 'prix_vente_unitaire',
+  'cout_transport_total', 'marge_brute', 'marge_%', 'decision_automatique'
+];
 
 // Interface étendue pour inclure fileType
 interface ExtendedFileSummary extends CSVFileSummary {
@@ -54,11 +71,14 @@ const CSVManager: React.FC = () => {
   const [isConnected, setIsConnected] = useState(false);
   const filesPerPage = 12;
 
-  // États pour l'upload
+  // États pour l'upload avec validation
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
+  const [validationResult, setValidationResult] = useState<CSVValidationResult | null>(null);
+  const [isValidating, setIsValidating] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   // États pour la visualisation
   const [selectedFile, setSelectedFile] = useState<ExtendedFileInfo | null>(null);
@@ -80,6 +100,60 @@ const CSVManager: React.FC = () => {
 
   const isResponsable = hasRole(['responsable']);
   const isAdmin = hasRole(['admin']);
+
+  // Configuration de Dropzone pour l'upload
+  const onDrop = useCallback(async (acceptedFiles: File[]) => {
+    if (acceptedFiles.length > 0 && isResponsable) {
+      const selectedFile = acceptedFiles[0];
+      setUploadFile(selectedFile);
+      setValidationResult(null);
+      setValidationError(null);
+      
+      // Validation automatique après sélection
+      await validateFile(selectedFile);
+    }
+  }, [isResponsable]);
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    accept: {
+      'text/csv': ['.csv'],
+      'application/vnd.ms-excel': ['.xls'],
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx']
+    },
+    maxFiles: 1,
+    maxSize: 10 * 1024 * 1024, // 10MB
+    disabled: !isResponsable || isUploading
+  });
+
+  // Fonction de validation du fichier
+  const validateFile = async (fileToValidate: File) => {
+    if (!fileToValidate.name.endsWith('.csv')) {
+      setValidationResult({
+        valid: false,
+        message: 'Seuls les fichiers CSV sont acceptés pour la validation stricte des colonnes',
+        missingColumns: REQUIRED_COLUMNS
+      });
+      setValidationError('Format non supporté. Veuillez utiliser un fichier CSV.');
+      return;
+    }
+
+    setIsValidating(true);
+    setValidationError(null);
+    
+    try {
+      const result = await csvService.validateCSV(fileToValidate);
+      setValidationResult(result);
+      
+      if (!result.valid) {
+        setValidationError(result.message);
+      }
+    } catch (err: any) {
+      setValidationError(err.message || 'Erreur lors de la validation');
+    } finally {
+      setIsValidating(false);
+    }
+  };
 
   // ==================== FONCTIONS UTILITAIRES POUR LES TYPES DE FICHIERS ====================
 
@@ -256,17 +330,23 @@ const CSVManager: React.FC = () => {
       return;
     }
 
+    if (!validationResult?.valid) {
+      setError('Le fichier doit contenir toutes les colonnes requises');
+      return;
+    }
+
     try {
       setIsUploading(true);
       setError('');
       
-      await csvService.uploadFile(uploadFile, (progress) => {
+      await csvService.uploadCSV(uploadFile, (progress) => {
         setUploadProgress(progress);
       });
       
       setSuccess('Fichier uploadé avec succès');
       setShowUploadModal(false);
       setUploadFile(null);
+      setValidationResult(null);
       setUploadProgress(0);
       
       await loadFiles();
@@ -708,20 +788,21 @@ const CSVManager: React.FC = () => {
 
       {/* ==================== MODALS ==================== */}
 
-      {/* Modal d'upload */}
+      {/* Modal d'upload avec validation des colonnes */}
       {showUploadModal && isResponsable && (
         <div className="modal-overlay" onClick={() => !isUploading && setShowUploadModal(false)}>
           <div className="modal-content" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h2>
                 <Upload size={24} />
-                Uploader un fichier
+                Uploader un fichier CSV
               </h2>
               <button 
                 className="close-btn"
                 onClick={() => {
                   setShowUploadModal(false);
                   setUploadFile(null);
+                  setValidationResult(null);
                   setError('');
                   setUploadProgress(0);
                 }}
@@ -731,37 +812,109 @@ const CSVManager: React.FC = () => {
               </button>
             </div>
 
-            <div className="upload-area">
-              <input
-                type="file"
-                accept=".csv,.xlsx,.xls"
-                onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-                id="file-upload"
-                disabled={isUploading}
-              />
-              <label htmlFor="file-upload" className={`upload-label ${isUploading ? 'disabled' : ''}`}>
-                <Upload size={32} />
-                {uploadFile ? (
-                  <div className="file-selected">
-                    {uploadFile.name.endsWith('.csv') ? (
-                      <FileText size={20} color="#FFD700" />
-                    ) : (
-                      <FileSpreadsheet size={20} color="#1E6F42" />
-                    )}
-                    <span>{uploadFile.name}</span>
-                    <span className="file-size">
-                      ({formatFileSize(uploadFile.size)})
-                    </span>
-                  </div>
-                ) : (
-                  <>
-                    <span className="upload-text">Cliquez pour sélectionner</span>
-                    <span className="upload-hint">CSV, Excel (.xlsx, .xls) acceptés</span>
-                  </>
-                )}
-              </label>
+            {/* Section des colonnes requises */}
+            <div className="csv-requirements">
+              <h3>
+                <AlertCircle size={16} />
+                Structure requise
+              </h3>
+              <p>Le fichier CSV doit contenir toutes les colonnes suivantes :</p>
+              <div className="columns-list">
+                {REQUIRED_COLUMNS.map(col => (
+                  <span key={col} className="column-tag">{col}</span>
+                ))}
+              </div>
             </div>
 
+            {/* Zone de drop */}
+            <div 
+              {...getRootProps()} 
+              className={`upload-area-dropzone ${isDragActive ? 'active' : ''} ${
+                validationResult?.valid ? 'valid' : ''
+              } ${validationError ? 'error' : ''}`}
+            >
+              <input {...getInputProps()} />
+              {isDragActive ? (
+                <p>Déposez le fichier ici...</p>
+              ) : (
+                <>
+                  <Upload size={32} />
+                  {uploadFile ? (
+                    <div className="file-selected">
+                      {uploadFile.name.endsWith('.csv') ? (
+                        <FileText size={20} color="#FFD700" />
+                      ) : (
+                        <FileSpreadsheet size={20} color="#1E6F42" />
+                      )}
+                      <span className="file-name">{uploadFile.name}</span>
+                      <span className="file-size">
+                        ({formatFileSize(uploadFile.size)})
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <span className="upload-text">
+                        Glissez-déposez un fichier CSV ici, ou cliquez pour sélectionner
+                      </span>
+                      <span className="upload-hint">CSV uniquement (Excel non accepté pour validation stricte)</span>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Message de validation */}
+            {isValidating && (
+              <div className="validation-message info">
+                <Loader size={16} className="spin" />
+                Validation en cours...
+              </div>
+            )}
+
+            {validationResult && (
+              <div className={`validation-result ${validationResult.valid ? 'success' : 'error'}`}>
+                {validationResult.valid ? (
+                  <>
+                    <CheckCircle size={16} />
+                    <p>✅ Fichier valide ! Toutes les colonnes requises sont présentes.</p>
+                    {validationResult.columns && (
+                      <details>
+                        <summary>Voir les colonnes trouvées ({validationResult.columns.length})</summary>
+                        <div className="columns-found">
+                          {validationResult.columns.map(col => (
+                            <span key={col} className="column-tag found">{col}</span>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle size={16} />
+                    <p>❌ {validationResult.message}</p>
+                    {validationResult.missingColumns && validationResult.missingColumns.length > 0 && (
+                      <>
+                        <p className="missing-title">Colonnes manquantes ({validationResult.missingColumns.length}) :</p>
+                        <div className="missing-columns">
+                          {validationResult.missingColumns.map(col => (
+                            <span key={col} className="column-tag missing">{col}</span>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {validationError && !validationResult && (
+              <div className="validation-result error">
+                <AlertCircle size={16} />
+                <p>❌ {validationError}</p>
+              </div>
+            )}
+
+            {/* Barre de progression */}
             {isUploading && (
               <div className="upload-progress">
                 <div className="progress-bar">
@@ -787,7 +940,7 @@ const CSVManager: React.FC = () => {
               <button 
                 className="save-btn"
                 onClick={handleFileUpload}
-                disabled={!uploadFile || isUploading}
+                disabled={!uploadFile || !validationResult?.valid || isUploading}
               >
                 {isUploading ? 'Upload en cours...' : 'Uploader le fichier'}
               </button>

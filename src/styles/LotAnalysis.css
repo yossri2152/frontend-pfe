@@ -1,24 +1,21 @@
+/* ==================== VARIABLES ET STYLES DE BASE ==================== */
 .lot-analysis {
   min-height: 100vh;
   background: var(--bg-secondary);
   padding: 90px 2rem 2rem;
   transition: margin-left 0.3s ease;
+  max-width: 1400px;
+  margin: 0 auto;
 }
 
 @media screen and (max-width: 768px) {
   .lot-analysis {
     margin-left: 0;
-    padding: 90px 1rem 1rem;
+    padding: 80px 1rem 1rem;
   }
 }
 
-/* Conteneur principal pour centrer le contenu */
-.analysis-container {
-  max-width: 1400px;
-  margin: 0 auto;
-}
-
-/* En-tête */
+/* ==================== EN-TÊTE ==================== */
 .analysis-header {
   margin-bottom: 2rem;
   display: flex;
@@ -40,6 +37,7 @@
   gap: 0.5rem;
   color: var(--text-primary);
   font-size: 2rem;
+  margin: 0;
 }
 
 .header-left h1 svg {
@@ -57,6 +55,7 @@
   color: var(--text-primary);
   cursor: pointer;
   transition: all 0.3s ease;
+  font-size: 0.9rem;
 }
 
 .back-btn:hover {
@@ -66,11 +65,12 @@
   transform: translateX(-5px);
 }
 
-/* Statistiques */
+/* ==================== STATISTIQUES ==================== */
 .stats-cards {
   display: flex;
   gap: 1rem;
   margin-bottom: 2rem;
+  flex-wrap: wrap;
 }
 
 .stat-card {
@@ -83,6 +83,7 @@
   border: 1px solid var(--border-color);
   box-shadow: 0 2px 8px var(--shadow-color);
   transition: all 0.3s ease;
+  min-width: 120px;
 }
 
 .stat-card:hover {
@@ -102,6 +103,10 @@
   border-left: 4px solid #ff4444;
 }
 
+.stat-card.erreur {
+  border-left: 4px solid #ffbb33;
+}
+
 .stat-card svg {
   color: var(--accent-color);
 }
@@ -112,6 +117,10 @@
 
 .stat-card.endommage svg {
   color: #ff4444;
+}
+
+.stat-card.erreur svg {
+  color: #ffbb33;
 }
 
 .stat-label {
@@ -127,7 +136,7 @@
   color: var(--text-primary);
 }
 
-/* Barre de recherche */
+/* ==================== BARRE DE RECHERCHE ==================== */
 .search-bar {
   margin-bottom: 2rem;
   display: flex;
@@ -152,6 +161,7 @@
   color: var(--text-primary);
   width: 100%;
   outline: none;
+  font-size: 0.95rem;
 }
 
 .search-bar input::placeholder {
@@ -162,7 +172,7 @@
   color: var(--accent-color);
 }
 
-/* Barre de progression */
+/* ==================== BARRE DE PROGRESSION ==================== */
 .analysis-progress {
   margin-bottom: 2rem;
   background: var(--card-bg);
@@ -261,61 +271,29 @@
   text-align: center;
 }
 
-.status-badge.processing {
+.status-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
   padding: 0.3rem 1.5rem;
-  background: rgba(255, 215, 0, 0.1);
-  color: var(--accent-color);
   border-radius: 30px;
   font-size: 0.9rem;
-  border: 1px solid var(--accent-color);
+  border: 1px solid;
 }
 
-/* Badge nouveau lot */
-.new-lot {
-  position: relative;
-  border: 2px solid var(--accent-color);
-  animation: slideIn 0.5s ease;
-  background: linear-gradient(145deg, var(--card-bg), rgba(255, 215, 0, 0.05));
+.status-badge.processing {
+  background: rgba(255, 215, 0, 0.1);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
 }
 
-@keyframes slideIn {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.status-badge.completed {
+  background: rgba(0, 200, 81, 0.1);
+  color: #00C851;
+  border-color: #00C851;
 }
 
-.new-badge {
-  position: absolute;
-  top: -10px;
-  right: 15px;
-  background: var(--accent-color);
-  color: #000;
-  padding: 0.2rem 1rem;
-  border-radius: 20px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  box-shadow: 0 4px 10px rgba(255, 215, 0, 0.4);
-  z-index: 5;
-  animation: bounce 2s infinite;
-}
-
-@keyframes bounce {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-2px); }
-}
-
-/* Liste des fichiers */
+/* ==================== LISTE DES FICHIERS ==================== */
 .files-list {
   display: flex;
   flex-direction: column;
@@ -353,6 +331,7 @@
   color: var(--text-primary);
   margin-bottom: 0.5rem;
   font-size: 1.1rem;
+  font-weight: 600;
 }
 
 .file-meta {
@@ -395,6 +374,15 @@
   background: var(--bg-secondary);
   padding: 0.2rem 0.8rem;
   border-radius: 20px;
+}
+
+.product-type-badge {
+  font-size: 0.8rem;
+  color: var(--accent-color);
+  background: rgba(255, 215, 0, 0.1);
+  padding: 0.2rem 0.8rem;
+  border-radius: 20px;
+  border: 1px solid var(--accent-color);
 }
 
 .file-actions {
@@ -460,26 +448,8 @@
   transform: none;
 }
 
-/* Badge d'analyse */
-.file-analysis-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.2rem 0.8rem;
-  background: rgba(0, 200, 81, 0.1);
-  color: #00C851;
-  border-radius: 20px;
-  font-size: 0.7rem;
-  margin-top: 0.5rem;
-  border: 1px solid #00C851;
-}
-
-.file-analysis-badge svg {
-  color: #00C851;
-}
-
-/* Message aucun fichier */
-.no-files {
+/* ==================== ÉTATS VIDES ==================== */
+.no-files, .no-lots {
   text-align: center;
   padding: 4rem;
   color: var(--text-secondary);
@@ -488,13 +458,37 @@
   border: 1px solid var(--border-color);
 }
 
-.no-files svg {
+.no-files svg, .no-lots svg {
   color: var(--accent-color);
   opacity: 0.5;
   margin-bottom: 1rem;
 }
 
-/* Liste des lots */
+.no-files p, .no-lots p {
+  margin-bottom: 1.5rem;
+}
+
+.upload-btn, .analyze-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.8rem 2rem;
+  background: var(--accent-color);
+  color: #000;
+  border: none;
+  border-radius: 30px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.upload-btn:hover, .analyze-btn:hover {
+  background: var(--accent-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(255, 215, 0, 0.3);
+}
+
+/* ==================== LISTE DES LOTS ==================== */
 .lots-list {
   margin-top: 1rem;
 }
@@ -513,6 +507,20 @@
 .file-header h2 {
   color: var(--text-primary);
   font-size: 1.5rem;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.product-type-header {
+  background: var(--accent-color);
+  color: #000;
+  padding: 0.2rem 1rem;
+  border-radius: 20px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin-left: 1rem;
 }
 
 .file-stats {
@@ -522,6 +530,9 @@
 }
 
 .file-stats span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   padding: 0.3rem 1.2rem;
   border-radius: 30px;
   font-size: 0.9rem;
@@ -540,6 +551,13 @@
   border: 1px solid #ff4444;
 }
 
+.file-stats .erreur {
+  background: rgba(255, 187, 51, 0.1);
+  color: #ffbb33;
+  border: 1px solid #ffbb33;
+}
+
+/* ==================== GRILLE DES LOTS ==================== */
 .lots-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
@@ -573,10 +591,56 @@
   background: #ff4444;
 }
 
+.lot-card.erreur::before {
+  background: #ffbb33;
+}
+
 .lot-card:hover {
   transform: translateY(-5px);
   box-shadow: 0 10px 30px var(--shadow-color);
   border-color: var(--accent-color);
+}
+
+/* Badge nouveau lot */
+.new-lot {
+  position: relative;
+  border: 2px solid var(--accent-color);
+  animation: slideIn 0.5s ease;
+  background: linear-gradient(145deg, var(--card-bg), rgba(255, 215, 0, 0.05));
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.new-badge {
+  position: absolute;
+  top: -10px;
+  right: 15px;
+  background: var(--accent-color);
+  color: #000;
+  padding: 0.2rem 1rem;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  box-shadow: 0 4px 10px rgba(255, 215, 0, 0.4);
+  z-index: 5;
+  animation: bounce 2s infinite;
+}
+
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
 }
 
 .lot-header {
@@ -590,6 +654,11 @@
   color: var(--text-primary);
   font-size: 1.1rem;
   font-weight: 600;
+  margin: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .decision-badge {
@@ -611,6 +680,12 @@
   border: 1px solid #ff4444;
 }
 
+.decision-badge.erreur {
+  background: rgba(255, 187, 51, 0.1);
+  color: #ffbb33;
+  border: 1px solid #ffbb33;
+}
+
 .lot-params {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -628,7 +703,8 @@
   border-bottom: 1px dashed var(--border-color);
 }
 
-.param:last-child {
+.param:last-child,
+.param:nth-last-child(2):nth-child(odd) {
   border-bottom: none;
 }
 
@@ -640,6 +716,7 @@
 .param strong {
   color: var(--text-primary);
   font-size: 0.9rem;
+  font-weight: 600;
 }
 
 .lot-issues {
@@ -651,9 +728,13 @@
   font-size: 0.8rem;
   text-align: center;
   border: 1px solid #ff4444;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
 }
 
-/* Actions du lot */
+/* ==================== ACTIONS DU LOT ==================== */
 .lot-actions {
   display: flex;
   gap: 0.5rem;
@@ -663,9 +744,9 @@
 
 .lot-actions button {
   flex: 1;
-  justify-content: center;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.3rem;
   padding: 0.7rem;
   border: none;
@@ -690,12 +771,9 @@
   box-shadow: 0 5px 15px rgba(255, 215, 0, 0.3);
 }
 
-/* Bouton de téléchargement PDF */
 .download-pdf-btn {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   color: white;
-  border: none;
-  font-weight: 600;
 }
 
 .download-pdf-btn:hover {
@@ -728,7 +806,15 @@
   color: white;
 }
 
-/* Pagination */
+.public-indicator {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  color: #9C27B0;
+  opacity: 0.5;
+}
+
+/* ==================== PAGINATION ==================== */
 .pagination {
   display: flex;
   justify-content: center;
@@ -738,7 +824,7 @@
   flex-wrap: wrap;
 }
 
-.pagination-btn {
+.pagination button {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -752,19 +838,19 @@
   font-size: 0.9rem;
 }
 
-.pagination-btn:hover:not(:disabled) {
+.pagination button:hover:not(:disabled) {
   background: var(--accent-color);
   color: #000;
   border-color: var(--accent-color);
   transform: translateY(-2px);
 }
 
-.pagination-btn:disabled {
+.pagination button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.pagination-info {
+.pagination span {
   color: var(--text-primary);
   font-weight: 500;
   font-size: 0.95rem;
@@ -774,7 +860,7 @@
   border: 1px solid var(--border-color);
 }
 
-/* Loading */
+/* ==================== LOADING ==================== */
 .loading-spinner {
   display: flex;
   flex-direction: column;
@@ -793,13 +879,29 @@
   animation: spin 1s linear infinite;
 }
 
-/* Alertes */
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ==================== ALERTES ==================== */
 .alert {
   margin-bottom: 1rem;
   padding: 1rem 1.5rem;
   border-radius: 30px;
   font-weight: 500;
-  animation: slideIn 0.3s ease;
+  animation: slideInAlert 0.3s ease;
+}
+
+@keyframes slideInAlert {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .alert-error {
@@ -814,163 +916,7 @@
   color: #00C851;
 }
 
-/* Animations */
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-@keyframes slideIn {
-  from {
-    opacity: 0;
-    transform: translateY(-20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Responsive */
-@media screen and (max-width: 1024px) {
-  .stats-cards {
-    width: 100%;
-    flex-wrap: wrap;
-  }
-  
-  .stat-card {
-    flex: 1;
-    min-width: 120px;
-  }
-}
-
-@media screen and (max-width: 768px) {
-  .lot-analysis {
-    padding: 80px 1rem 1rem;
-  }
-
-  .analysis-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .header-left h1 {
-    font-size: 1.5rem;
-  }
-
-  .stats-cards {
-    width: 100%;
-    flex-direction: column;
-  }
-
-  .stat-card {
-    width: 100%;
-  }
-
-  .search-bar {
-    width: 100%;
-    max-width: none;
-  }
-
-  .file-card {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .file-icon {
-    margin-bottom: 0.5rem;
-  }
-
-  .file-meta {
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-
-  .file-size, .file-rows, .file-date {
-    display: inline-block;
-    width: fit-content;
-  }
-
-  .file-analysis {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .file-actions {
-    width: 100%;
-    justify-content: stretch;
-  }
-
-  .action-btn {
-    flex: 1;
-    justify-content: center;
-  }
-
-  .file-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .file-stats {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .lots-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .lot-actions {
-    flex-direction: column;
-  }
-
-  .lot-actions button {
-    width: 100%;
-  }
-
-  .progress-details {
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-
-  .pagination {
-    flex-direction: column;
-  }
-
-  .pagination-btn {
-    width: 100%;
-    justify-content: center;
-  }
-}
-
-/* Pour les très petits écrans */
-@media screen and (max-width: 480px) {
-  .lot-analysis {
-    padding: 70px 0.8rem 0.8rem;
-  }
-
-  .lot-params {
-    grid-template-columns: 1fr;
-  }
-
-  .file-stats {
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-
-  .file-stats span {
-    width: 100%;
-    text-align: center;
-  }
-
-  .new-badge {
-    right: 5px;
-    font-size: 0.7rem;
-    padding: 0.15rem 0.8rem;
-  }
-}
-
-/* Styles pour le modal de rapport */
+/* ==================== MODAL ==================== */
 .modal-overlay {
   position: fixed;
   top: 0;
@@ -1002,6 +948,17 @@
   max-width: 1000px;
 }
 
+@keyframes modalSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-50px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .modal-header {
   display: flex;
   justify-content: space-between;
@@ -1022,6 +979,7 @@
   color: var(--text-primary);
   font-size: 1.3rem;
   flex-wrap: wrap;
+  margin: 0;
 }
 
 .public-badge {
@@ -1221,30 +1179,349 @@
   color: var(--text-primary);
 }
 
-.modal-actions .save-btn {
-  background: var(--accent-color);
-  color: #000;
+.modal-actions .download-btn {
+  background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+  color: white;
 }
 
-.modal-actions .save-btn:hover {
-  background: var(--accent-hover);
+.modal-actions .download-btn:hover {
+  background: linear-gradient(135deg, #34495e 0%, #2c3e50 100%);
   transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(255, 215, 0, 0.3);
+  box-shadow: 0 5px 15px rgba(44, 62, 80, 0.4);
 }
 
-@keyframes modalSlideIn {
-  from {
-    opacity: 0;
-    transform: translateY(-50px);
+.modal-actions .publish-modal-btn {
+  background: rgba(156, 39, 176, 0.1);
+  color: #9C27B0;
+  border: 1px solid #9C27B0;
+}
+
+.modal-actions .publish-modal-btn:hover {
+  background: #9C27B0;
+  color: white;
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(156, 39, 176, 0.3);
+}
+
+.modal-actions .publish-modal-btn.published {
+  background: rgba(76, 175, 80, 0.1);
+  color: #4CAF50;
+  border-color: #4CAF50;
+}
+
+.modal-actions .publish-modal-btn.published:hover {
+  background: #4CAF50;
+  color: white;
+}
+
+/* ==================== RÉSULTATS EN TEMPS RÉEL ==================== */
+.results-container {
+  background: white;
+  border-radius: 10px;
+  padding: 20px;
+  margin-bottom: 30px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.results-container h3 {
+  margin: 0 0 20px 0;
+  color: #333;
+}
+
+.results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.result-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  overflow: hidden;
+  transition: all 0.3s ease;
+  animation: slideIn 0.3s ease;
+}
+
+.result-card.sain {
+  border-left: 4px solid #10b981;
+}
+
+.result-card.endommagé {
+  border-left: 4px solid #f59e0b;
+}
+
+.result-card.erreur {
+  border-left: 4px solid #ef4444;
+}
+
+.result-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px;
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.result-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lot-number {
+  font-weight: bold;
+  color: #333;
+}
+
+.product-type {
+  background: #e5e7eb;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  color: #4b5563;
+}
+
+.result-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.result-content {
+  padding: 15px;
+}
+
+.result-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 15px;
+  margin-bottom: 15px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.summary-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.summary-item .label {
+  font-size: 0.8rem;
+  color: #6b7280;
+  margin-bottom: 5px;
+}
+
+.summary-item .value {
+  font-size: 1rem;
+  font-weight: 500;
+  color: #111827;
+}
+
+.value.risk-faible {
+  color: #10b981;
+}
+
+.value.risk-moyen {
+  color: #f59e0b;
+}
+
+.value.risk-élevé {
+  color: #ef4444;
+}
+
+.result-issues {
+  background: #fff3f3;
+  padding: 15px;
+  border-radius: 8px;
+  margin-bottom: 15px;
+}
+
+.result-issues h4 {
+  margin: 0 0 10px 0;
+  color: #dc2626;
+  font-size: 0.95rem;
+}
+
+.result-issues ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.result-issues li {
+  margin-bottom: 5px;
+  color: #4b5563;
+  font-size: 0.9rem;
+}
+
+.report-details {
+  margin-top: 15px;
+}
+
+.report-details summary {
+  cursor: pointer;
+  color: #3b82f6;
+  font-weight: 500;
+  padding: 10px;
+  background: #f3f4f6;
+  border-radius: 4px;
+}
+
+.report-details summary:hover {
+  background: #e5e7eb;
+}
+
+.detailed-report {
+  margin-top: 10px;
+  padding: 15px;
+  background: #f9fafb;
+  border-radius: 4px;
+  font-family: monospace;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.result-footer {
+  padding: 10px 15px;
+  background: #f9fafb;
+  border-top: 1px solid #e5e7eb;
+  font-size: 0.8rem;
+  color: #6b7280;
+  text-align: right;
+}
+
+.no-results {
+  text-align: center;
+  padding: 40px;
+  color: #6b7280;
+  background: #f9fafb;
+  border-radius: 8px;
+}
+
+.loading {
+  text-align: center;
+  padding: 20px;
+  color: #6b7280;
+}
+
+/* ==================== RESPONSIVE ==================== */
+@media screen and (max-width: 1024px) {
+  .stats-cards {
+    width: 100%;
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  
+  .stat-card {
+    flex: 1;
   }
 }
 
-/* Responsive pour le modal */
 @media screen and (max-width: 768px) {
+  .analysis-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .header-left h1 {
+    font-size: 1.5rem;
+  }
+
+  .stats-cards {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .stat-card {
+    width: 100%;
+  }
+
+  .search-bar {
+    width: 100%;
+    max-width: none;
+  }
+
+  .file-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .file-icon {
+    margin-bottom: 0.5rem;
+  }
+
+  .file-meta {
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .file-size, .file-rows, .file-date {
+    display: inline-block;
+    width: fit-content;
+  }
+
+  .file-analysis {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .file-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .action-btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .file-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .file-stats {
+    width: 100%;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .file-stats span {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .lots-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .lot-params {
+    grid-template-columns: 1fr;
+  }
+
+  .lot-actions {
+    flex-direction: column;
+  }
+
+  .lot-actions button {
+    width: 100%;
+  }
+
+  .progress-details {
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .pagination {
+    flex-direction: column;
+  }
+
+  .pagination button {
+    width: 100%;
+    justify-content: center;
+  }
+
   .modal-overlay {
     padding: 1rem;
   }
@@ -1275,49 +1552,69 @@
   }
 }
 
-/* Nouveau style pour le bouton de téléchargement */
-.download-report-btn {
-  flex: 1;
+@media screen and (max-width: 480px) {
+  .lot-analysis {
+    padding: 70px 0.8rem 0.8rem;
+  }
+
+  .new-badge {
+    right: 5px;
+    font-size: 0.7rem;
+    padding: 0.15rem 0.8rem;
+  }
+
+  .lot-header h4 {
+    max-width: 50%;
+  }
+}
+
+/* Styles pour le dialogue */
+.detailed-report-paper {
+  background-color: #f5f5f5;
+  padding: 16px;
+  max-height: 500px;
+  overflow: auto;
+  font-family: 'Courier New', monospace;
+}
+
+.detailed-report {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Styles pour l'état de chargement */
+.loading-state {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.3rem;
-  padding: 0.7rem;
-  border: none;
-  border-radius: 30px;
-  font-size: 0.85rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
-  color: white;
+  padding: 48px;
+  gap: 16px;
 }
 
-.download-report-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(44, 62, 80, 0.4);
-  background: linear-gradient(135deg, #34495e 0%, #2c3e50 100%);
-}
-
-/* Style pour le bouton dans le modal */
-.modal-actions .download-btn {
-  background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
-  color: white;
-  border: none;
-  padding: 0.8rem 1.5rem;
-  border-radius: 30px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
+/* Styles pour les actions des rapports */
+.report-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-width: 150px;
+  gap: 4px;
 }
 
-.modal-actions .download-btn:hover {
-  background: linear-gradient(135deg, #34495e 0%, #2c3e50 100%);
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(44, 62, 80, 0.4);
+/* Styles pour le statut de connexion */
+.connection-status {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Mode sombre */
+[data-theme='dark'] .detailed-report-paper {
+  background-color: #2d2d2d;
+  color: #fff;
+}
+
+[data-theme='dark'] .detailed-report {
+  color: #e0e0e0;
 }
